@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>마크 와트니 in The Martion</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Noto Sans KR & Orbitron -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #160804;
+            font-family: 'Noto Sans KR', sans-serif;
+            color: #f8fafc;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        .hud-panel {
+            background: rgba(12, 18, 32, 0.86);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(251, 146, 60, 0.42);
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(249, 115, 22, 0.65);
+            border-radius: 3px;
+        }
+        /* Virtual Joystick */
+        #joystick-zone {
+            position: absolute;
+            bottom: 26px;
+            left: 26px;
+            width: 132px;
+            height: 132px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            border: 2px solid rgba(251, 146, 60, 0.52);
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset 0 0 18px rgba(249, 115, 22, 0.28);
+        }
+        #joystick-knob {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #fb923c, #c2410c);
+            border: 2px solid #fed7aa;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+            transform: translate(0px, 0px);
+            transition: transform 0.04s ease-out;
+            pointer-events: none;
+        }
+        @keyframes pulse-alert {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+            50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+        }
+        .alert-pulse {
+            animation: pulse-alert 1.8s infinite;
+        }
+        .modal-scroll {
+            touch-action: pan-y !important;
+            user-select: text;
+        }
+        .modal-scroll * {
+            touch-action: pan-y !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top HUD -->
+    <div id="hud-top" class="fixed top-0 left-0 right-0 z-10 p-2 sm:p-3.5 flex flex-wrap items-start justify-between gap-1.5 sm:gap-2 pointer-events-none">
+        
+        <!-- Left Group: Status Box + Tactical Radar Minimap Side-by-Side -->
+        <div class="flex items-start gap-1.5 sm:gap-2.5 pointer-events-auto">
+            <!-- Left Status: Lives & Sol & Ares 4 ETA -->
+            <div class="hud-panel rounded-xl p-2 sm:p-3.5 flex flex-col gap-1 sm:gap-1.5 w-[190px] sm:w-[275px]">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1">
+                        <span class="text-red-500 text-sm sm:text-xl">❤️</span>
+                        <span class="text-[11px] sm:text-sm text-slate-300 font-bold">목숨</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="hud-lives" class="font-orbitron font-bold text-xs sm:text-lg text-white">10 / 10</span>
+                    </div>
+                </div>
+                <!-- Heart Icons Strip + Bar -->
+                <div id="hud-hearts-strip" class="flex items-center justify-between text-[9px] sm:text-xs tracking-tighter">
+                    ❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️
+                </div>
+                <div class="w-full h-1 sm:h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="hud-life-bar" class="h-full bg-gradient-to-r from-red-600 to-orange-400 transition-all duration-300" style="width: 100%;"></div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-1 pt-1 border-t border-slate-700/70 text-[10px] sm:text-xs">
+                    <div>
+                        <div class="text-[9px] sm:text-[10px] text-slate-400">화성일</div>
+                        <div id="hud-sol" class="font-orbitron font-bold text-orange-400">SOL 19</div>
+                    </div>
+                    <div>
+                        <div class="text-[9px] sm:text-[10px] text-slate-400">도착일</div>
+                        <div id="hud-ares-sol" class="font-orbitron font-bold text-cyan-400">SOL 543</div>
+                    </div>
+                    <div>
+                        <div class="text-[9px] sm:text-[10px] text-slate-400">기한</div>
+                        <div id="hud-remain-sol" class="font-orbitron font-bold text-amber-300">524일</div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between text-[10px] sm:text-xs bg-slate-900/80 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg border border-slate-700/60">
+                    <span class="text-slate-300">단계: <strong id="hud-cp" class="text-emerald-400">0/10</strong></span>
+                    <span class="text-slate-300">폭풍: <strong id="hud-storm-lvl" class="text-orange-300">보통</strong></span>
+                </div>
+            </div>
+
+            <!-- Tactical Radar Minimap Card -->
+            <div class="hud-panel rounded-2xl p-1 sm:p-1.5 flex flex-col items-center border border-cyan-500/45 shrink-0">
+                <div class="relative w-[78px] h-[78px] sm:w-28 sm:h-28">
+                    <canvas id="radar-canvas" width="180" height="180" class="w-full h-full rounded-full"></canvas>
+                </div>
+                <div class="w-full flex items-center justify-between px-0.5 pt-0.5 text-[9px] sm:text-[10px] font-bold">
+                    <span class="text-amber-300 flex items-center gap-0.5">
+                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span> 목표
+                    </span>
+                    <span id="radar-target-dist" class="font-orbitron text-cyan-300">51m</span>
+                </div>
+                <div class="hidden sm:flex w-full items-center justify-between px-1 text-[9px] text-slate-400">
+                    <span>🏠 Hab</span>
+                    <span>🚀 MAV</span>
+                    <span class="text-emerald-400">✚ 키트</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Objective Banner -->
+        <div class="hud-panel rounded-xl px-3.5 py-2 sm:px-4 sm:py-2.5 pointer-events-auto max-w-md mx-auto hidden lg:flex flex-col items-center text-center">
+            <span class="text-[10px] uppercase tracking-widest text-orange-400 font-bold">ARES III SURVIVAL LOG • HARDCORE MODE</span>
+            <p id="hud-objective" class="text-xs sm:text-sm font-medium text-slate-100 mt-0.5">
+                전술 레이더의 노란색 점선을 따라 1단계 위험 구역으로 이동하세요.
+            </p>
+        </div>
+
+        <!-- Right Controls -->
+        <div class="flex items-start gap-2 pointer-events-auto ml-auto sm:ml-0">
+            <div class="flex flex-col gap-1.5 items-end">
+                <button id="btn-comms" class="hud-panel hover:bg-slate-800/95 active:scale-95 transition rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 flex items-center gap-1.5 sm:gap-2 border border-cyan-500/55 cursor-pointer">
+                    <span class="text-sm sm:text-lg">📡</span>
+                    <div class="text-left">
+                        <div class="text-[11px] sm:text-sm font-bold text-cyan-300 leading-tight">지구 통신 (NASA)</div>
+                        <div id="comms-cooldown-text" class="text-[9px] sm:text-[11px] text-emerald-400 font-medium">통신 가능 (15초 쿨타임)</div>
+                    </div>
+                </button>
+
+                <div class="flex flex-wrap justify-end gap-1">
+                    <button id="btn-camera-mode" class="hud-panel hover:bg-slate-800 active:scale-95 transition rounded-lg px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-medium text-slate-200 cursor-pointer" title="시점 거리 전환">
+                        🎥 시점
+                    </button>
+                    <button id="btn-toggle-touch" class="hud-panel hover:bg-slate-800 active:scale-95 transition rounded-lg px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-medium text-slate-200 cursor-pointer" title="모바일 조이스틱 표시 전환">
+                        🕹️ 패드
+                    </button>
+                    <button id="btn-help" class="hud-panel hover:bg-slate-800 active:scale-95 transition rounded-lg px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-medium text-orange-300 cursor-pointer">
+                        ❓ 도움말
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile / Tablet Objective Strip -->
+    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 lg:hidden pointer-events-none w-[92%] sm:w-auto sm:max-w-md">
+        <div class="hud-panel rounded-lg px-3 py-1.5 text-center">
+            <p id="hud-objective-mobile" class="text-xs text-slate-100 truncate">
+                전술 레이더의 노란색 점선을 따라 1단계 위험 구역으로 이동하세요.
+            </p>
+        </div>
+    </div>
+
+    <!-- Toast Notification Area -->
+    <div id="toast-container" class="fixed top-32 sm:top-28 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 pointer-events-none w-[90%] max-w-md"></div>
+
+    <!-- Virtual Joystick (Mobile / Tablet) -->
+    <div id="joystick-zone" class="hidden">
+        <div id="joystick-knob"></div>
+    </div>
+
+    <!-- Touch Look Hint (Mobile) -->
+    <div id="touch-look-hint" class="hidden fixed bottom-12 right-4 z-10 pointer-events-none text-[11px] text-orange-200/80 bg-slate-950/65 px-2.5 py-1 rounded-full border border-orange-500/30">
+        👉 빈 화면 드래그: 시점 회전
+    </div>
+
+    <!-- Desktop Drag Hint -->
+    <div id="desktop-look-hint" class="hidden sm:block fixed bottom-2.5 right-3.5 z-10 pointer-events-none text-[11px] text-slate-300/85 bg-slate-950/65 px-3 py-1 rounded-full border border-slate-700/70">
+        이동: <kbd class="px-1 bg-slate-800 rounded text-orange-300">W A S D</kbd> | 시점: <strong>좌클릭 드래그</strong>
+    </div>
+
+    <!-- MODAL 1: START / INTRO SCREEN -->
+    <div id="modal-start" class="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="hud-panel rounded-2xl max-w-xl w-full p-6 sm:p-8 border-2 border-orange-500/55 modal-scroll max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between gap-2 text-orange-400 font-orbitron text-xs sm:text-sm tracking-widest mb-1">
+                <span>NASA • ARES III SURVIVAL LOG</span>
+                <span class="px-2 py-0.5 rounded bg-red-950/80 border border-red-500/50 text-red-300 text-[10px]">HARDCORE SURVIVAL</span>
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-black text-white tracking-tight mb-2">
+                마크 와트니 <span class="text-orange-500">in The Martion</span>
+            </h1>
+            <div class="inline-block px-3 py-1.5 mb-3 rounded-lg bg-orange-950/80 border border-orange-500/45 text-xs sm:text-sm text-orange-200 font-medium">
+                📖 소설 《마션》을 배경으로 참고하여 제작된 화성 생존 게임입니다.
+            </div>
+            <p class="text-sm sm:text-base text-slate-300 leading-relaxed mb-4">
+                모래폭풍 속 사고로 화성 아키달리아 평원에 홀로 남겨졌습니다. 
+                거주용 막사(Hab) 반경 <strong class="text-orange-300">2km 이내</strong>로 착륙할 
+                <strong class="text-cyan-300">아레스 4호</strong>에 탑승할 때까지 <strong class="text-red-300">10가지 고난도 과학 생존 위기</strong>를 극복하고 기한 내에 탈출하세요!
+            </p>
+
+            <div class="bg-slate-900/85 rounded-xl p-4 border border-slate-700/80 space-y-2 text-xs sm:text-sm text-slate-300 mb-5">
+                <div class="font-bold text-orange-400 text-sm mb-1">📋 생존 수칙 및 고난도 규칙 안내</div>
+                <p>• <strong class="text-white">목숨 10개 & 치명적 페널티:</strong> 1~9단계 실패 시 <strong>목숨 2~4개</strong>가 소진되며, 10단계 [최고 난이도] 실패 시 <strong>목숨 5개</strong>가 한 번에 소진되고 직전 체크포인트로 돌아갑니다.</p>
+                <p>• <strong class="text-white">통신 두절 & 일정 변동:</strong> 주 안테나 파손으로 <strong>5단계(패스파인더 복구) 성공 전까지는 지구 통신이 불가</strong>합니다. 5단계 성공 후 통신이 복구되며 지구 일정에 따라 아레스 4 도착일이 <strong>±21 화성일</strong> 변동될 수 있습니다.</p>
+                <p>• <strong class="text-white">전술 레이더 & NASA 통신:</strong> 우측 상단 레이더의 <strong class="text-amber-300">시야 부채꼴</strong>과 <strong class="text-amber-300">노란색 점선</strong>을 따라 이동하세요. 통신 복구 후 NASA 교신은 <strong>15초마다 1회</strong> 가능하며, 응급 키트 보급(목숨 +2 회복)은 <strong>최대 3회</strong>, 과학적 힌트는 <strong>최대 3회</strong>까지만 지원됩니다.</p>
+                <div class="pt-2 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div class="bg-slate-800/75 p-2.5 rounded-lg">
+                        <div class="font-bold text-amber-300 mb-0.5">💻 컴퓨터 (PC)</div>
+                        <div>이동: <strong>W, A, S, D</strong> / 시점: <strong>왼쪽 마우스를 누른 채 드래그</strong></div>
+                    </div>
+                    <div class="bg-slate-800/75 p-2.5 rounded-lg">
+                        <div class="font-bold text-emerald-300 mb-0.5">📱 스마트폰 / 태블릿</div>
+                        <div>이동: <strong>좌측 조이스틱</strong> / 시점: <strong>우측 화면 드래그</strong></div>
+                    </div>
+                </div>
+            </div>
+
+            <button id="btn-start-game" class="w-full py-3.5 sm:py-4 rounded-xl bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 active:scale-[0.99] text-white font-bold text-base sm:text-lg shadow-lg shadow-orange-900/50 transition cursor-pointer">
+                🚀 화성 표면 탐사 시작하기
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL 2: HAZARD CRISIS EVENT -->
+    <div id="modal-hazard" class="hidden fixed inset-0 z-40 bg-slate-950/82 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-panel rounded-2xl max-w-xl w-full p-5 sm:p-7 border-2 border-red-500/75 alert-pulse modal-scroll max-h-[92vh] overflow-y-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <span id="hazard-badge" class="px-2.5 py-1 rounded-md bg-red-500/20 border border-red-500/50 text-red-300 text-xs font-bold">
+                    ⚠️ 위험 상황 발생 (체크포인트 1 / 10)
+                </span>
+                <span id="hazard-penalty" class="px-2.5 py-1 rounded-md bg-slate-950 border border-red-500/50 text-red-400 text-xs font-bold">
+                    실패 시 목숨 -2
+                </span>
+            </div>
+
+            <h2 id="hazard-title" class="text-xl sm:text-2xl font-black text-white mb-2">위험 상황 제목</h2>
+            <p id="hazard-desc" class="text-sm sm:text-base text-slate-300 leading-relaxed bg-slate-900/80 p-3.5 rounded-xl border border-slate-700/75 mb-4">
+                위험 상황 설명이 여기에 표시됩니다.
+            </p>
+
+            <div class="text-xs font-bold text-orange-300 mb-2">▶ 과학적 생존 해법을 선택하세요 (정답은 단 1개):</div>
+            <div id="hazard-choices" class="space-y-2.5"></div>
+
+            <div id="hazard-result-box" class="hidden mt-4 p-4 rounded-xl border">
+                <div id="hazard-result-title" class="font-bold text-base mb-1"></div>
+                <p id="hazard-result-desc" class="text-xs sm:text-sm leading-relaxed mb-3"></p>
+                <button id="btn-hazard-continue" class="w-full py-2.5 rounded-lg font-bold text-sm text-white transition cursor-pointer">
+                    확인 및 이동 계속하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: EARTH COMMUNICATION -->
+    <div id="modal-comms" class="hidden fixed inset-0 z-40 bg-slate-950/82 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-panel rounded-2xl max-w-lg w-full p-5 sm:p-6 border border-cyan-500/60 modal-scroll max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-700/80">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl">🛰️</span>
+                    <div>
+                        <h3 class="font-bold text-base sm:text-lg text-cyan-300">NASA 휴스턴 관제센터 교신</h3>
+                        <p class="text-[11px] text-slate-400">패스파인더-소저너 중계 링크 (15초에 1회 질문 가능)</p>
+                    </div>
+                </div>
+                <button id="btn-close-comms" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold cursor-pointer">✕</button>
+            </div>
+
+            <div id="comms-chat-log" class="custom-scroll flex-1 min-h-[145px] max-h-[215px] overflow-y-auto my-3 p-3 bg-slate-950/75 rounded-xl border border-slate-800 space-y-3 text-xs sm:text-sm">
+                <div class="bg-slate-800/85 p-2.5 rounded-lg border-l-4 border-cyan-400 text-slate-200">
+                    <div class="text-[10px] text-cyan-400 font-bold mb-0.5">[NASA JPL 관제팀]</div>
+                    마크 와트니, 수신 양호합니다. 지구와의 통신은 15초마다 1회 질문을 전송할 수 있습니다. 필요한 정보를 선택하십시오.
+                </div>
+            </div>
+
+            <div id="comms-cooldown-banner" class="hidden mb-3 p-2.5 rounded-xl bg-amber-950/65 border border-amber-500/45 flex items-center justify-between gap-2">
+                <div class="text-xs text-amber-200">
+                    ⏳ 신호 재충전 중: <strong id="modal-comms-timer" class="font-orbitron text-amber-400">15초</strong> 후 통신 가능
+                </div>
+                <span class="text-[11px] text-amber-300/80">잠시 대기해 주세요</span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+                <span class="text-xs font-bold text-slate-300">💬 전송할 질문 선택:</span>
+                <div class="flex items-center gap-1.5">
+                    <span id="medkit-supply-badge" class="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950/85 border border-emerald-500/45 text-emerald-300">
+                        보급: 3 / 3회
+                    </span>
+                    <span id="hint-supply-badge" class="text-[11px] font-bold px-2 py-0.5 rounded bg-sky-950/85 border border-sky-500/45 text-sky-300">
+                        힌트: 3 / 3회
+                    </span>
+                </div>
+            </div>
+            <div id="comms-questions" class="grid grid-cols-1 gap-2">
+                <button data-q="ares4" class="comms-q-btn text-left p-2.5 rounded-xl bg-slate-800/90 hover:bg-cyan-950/80 border border-slate-700 hover:border-cyan-500/60 text-xs sm:text-sm text-slate-100 transition cursor-pointer">
+                    1. "아레스 4의 예상 도착일은 언제인가요? 일정 변동이 있나요?"
+                </button>
+                <button data-q="medkit" id="btn-q-medkit" class="comms-q-btn text-left p-2.5 rounded-xl bg-slate-800/90 hover:bg-cyan-950/80 border border-slate-700 hover:border-cyan-500/60 text-xs sm:text-sm text-slate-100 transition cursor-pointer">
+                    2. "이곳 근처에 응급 처치 키트(목숨 +2 회복)를 투하해 줄 수 있나요?" <span id="medkit-btn-count" class="text-emerald-400 font-bold">(잔여 3/3회)</span>
+                </button>
+                <button data-q="hint" id="btn-q-hint" class="comms-q-btn text-left p-2.5 rounded-xl bg-slate-800/90 hover:bg-cyan-950/80 border border-slate-700 hover:border-cyan-500/60 text-xs sm:text-sm text-slate-100 transition cursor-pointer">
+                    3. "다음 위험 구역을 돌파하기 위한 과학적 조언을 부탁합니다." <span id="hint-btn-count" class="text-sky-400 font-bold">(잔여 3/3회)</span>
+                </button>
+                <button data-q="distance" class="comms-q-btn text-left p-2.5 rounded-xl bg-slate-800/90 hover:bg-cyan-950/80 border border-slate-700 hover:border-cyan-500/60 text-xs sm:text-sm text-slate-100 transition cursor-pointer">
+                    4. "현재 거주용 막사(Hab)와 아레스 4 착륙지까지의 거리를 알려주세요."
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: GAME OVER / VICTORY REPORT -->
+    <div id="modal-gameover" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div id="gameover-card" class="hud-panel rounded-2xl max-w-lg w-full p-6 sm:p-8 text-center border-2 modal-scroll max-h-[92vh] overflow-y-auto">
+            <div id="gameover-badge" class="inline-block px-3 py-1 rounded-full text-xs font-orbitron font-bold tracking-wider mb-2">
+                MISSION REPORT
+            </div>
+            <div id="gameover-icon" class="text-5xl mb-2">🚀</div>
+            <h2 id="gameover-title" class="text-2xl sm:text-3xl font-black text-white mb-2">생존 성공! 아레스 4 탑승 완료</h2>
+            <p id="gameover-desc" class="text-sm sm:text-base text-slate-300 leading-relaxed mb-5">
+                화성의 모든 위험 상황을 극복하고 아레스 4 우주선에 무사히 탑승했습니다!
+            </p>
+
+            <div id="failure-reason-box" class="hidden mb-5 p-3.5 rounded-xl bg-red-950/80 border border-red-500/65 text-left">
+                <div class="text-xs font-bold text-red-300 mb-1">⚠️ 작전 실패 원인 분석</div>
+                <p id="failure-reason-text" class="text-xs sm:text-sm text-red-100 leading-relaxed"></p>
+            </div>
+
+            <div id="victory-report-box" class="hidden mb-6 text-left">
+                <div class="flex items-center justify-between bg-cyan-950/75 border border-cyan-500/45 rounded-t-xl px-4 py-2.5">
+                    <span class="text-xs sm:text-sm font-bold text-cyan-200">📊 마크 와트니 개인 생존 기록 리포트</span>
+                    <span id="record-grade-badge" class="px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400 text-amber-300 font-orbitron font-bold text-xs">
+                        RANK S
+                    </span>
+                </div>
+                <div class="bg-slate-900/90 border-x border-b border-slate-700/80 rounded-b-xl p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                    <div class="bg-slate-800/75 p-2.5 rounded-lg">
+                        <div class="text-slate-400">최종 생존 화성일</div>
+                        <div id="rec-sol" class="font-orbitron font-bold text-orange-400 text-sm sm:text-base mt-0.5">SOL 119</div>
+                    </div>
+                    <div class="bg-slate-800/75 p-2.5 rounded-lg">
+                        <div class="text-slate-400">잔여 목숨</div>
+                        <div id="rec-lives" class="font-orbitron font-bold text-emerald-400 text-sm sm:text-base mt-0.5">10 / 10</div>
+                    </div>
+                    <div class="bg-slate-800/75 p-2.5 rounded-lg">
+                        <div class="text-slate-400">총 오답 / 재도전</div>
+                        <div id="rec-mistakes" class="font-orbitron font-bold text-rose-400 text-sm sm:text-base mt-0.5">0 회</div>
+                    </div>
+                    <div class="bg-slate-800/75 p-2.5 rounded-lg">
+                        <div class="text-slate-400">응급 키트 보급</div>
+                        <div id="rec-medkits" class="font-orbitron font-bold text-teal-300 text-sm sm:text-base mt-0.5">0 / 3 회</div>
+                    </div>
+                    <div class="bg-slate-800/75 p-2.5 rounded-lg">
+                        <div class="text-slate-400">NASA 교신 횟수</div>
+                        <div id="rec-comms" class="font-orbitron font-bold text-cyan-300 text-sm sm:text-base mt-0.5">0 회</div>
+                    </div>
+                    <div class="bg-slate-800/75 p-2.5 rounded-lg">
+                        <div class="text-slate-400">총 플레이 시간</div>
+                        <div id="rec-playtime" class="font-orbitron font-bold text-amber-300 text-sm sm:text-base mt-0.5">02분 15초</div>
+                    </div>
+                </div>
+                <p id="record-comment" class="text-xs text-cyan-200/90 mt-2.5 text-center font-medium">
+                    "단 한 번의 실수도 없이 화성을 정복한 전설적인 우주비행사입니다!"
+                </p>
+            </div>
+
+            <div id="failure-stats-box" class="hidden bg-slate-900/85 rounded-xl p-3.5 border border-slate-700/80 grid grid-cols-3 gap-2 text-xs mb-6">
+                <div>
+                    <div class="text-slate-400">도달 화성일</div>
+                    <div id="fail-stat-sol" class="font-orbitron font-bold text-orange-400 text-sm mt-0.5">SOL 85</div>
+                </div>
+                <div>
+                    <div class="text-slate-400">달성 체크포인트</div>
+                    <div id="fail-stat-cp" class="font-orbitron font-bold text-cyan-400 text-sm mt-0.5">3 / 10</div>
+                </div>
+                <div>
+                    <div class="text-slate-400">플레이 시간</div>
+                    <div id="fail-stat-time" class="font-orbitron font-bold text-slate-200 text-sm mt-0.5">01분 10초</div>
+                </div>
+            </div>
+
+            <button id="btn-restart" class="w-full py-3.5 sm:py-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 active:scale-[0.99] text-white font-bold text-base sm:text-lg shadow-lg transition cursor-pointer">
+                🔄 다시 시작
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const HAZARDS_DATA = [
+            {
+                id: 1,
+                title: "1단계: 모래폭풍과 주 통신 안테나 파손",
+                desc: "시속 135km의 맹렬한 화성 모래폭풍이 몰아치며 파편이 주 통신 접시 안테나를 관통했습니다. 지구와의 링크가 끊어지고 우주복 복부에 파편이 박혀 산소 압력이 급락합니다.",
+                penalty: 2,
+                pos: { x: 34, z: -38 },
+                choices: [
+                    { text: "A. 폭풍이 잦아들 때까지 야외에서 부러진 안테나 붐대를 붙잡고 수동으로 지향을 맞춘다.", correct: false, feedback: "강풍에 날아온 현무암 파편에 헬멧 바이저가 파손되었습니다! 무리한 야외 작업은 치명적입니다." },
+                    { text: "B. 즉시 막사(Hab) 에어록으로 기어들어가 가압한 뒤, 응급 수술 키트로 파편을 제거하고 봉합한다.", correct: true, feedback: "정확한 생존 판단입니다! 막사 가압 후 응급 자가 수술로 출혈을 멈추고 생명유지장치를 안정화했습니다." },
+                    { text: "C. 출혈을 막기 위해 야외에서 우주복 내압을 최저(0.1기압)로 낮춰 압력 차이를 줄인다.", correct: false, feedback: "급격한 저압으로 혈액 내 질소 기포가 발생하는 감압병(벤즈)으로 의식을 잃었습니다!" }
+                ]
+            },
+            {
+                id: 2,
+                title: "2단계: 하이드라진 연료 환원 물 생성 폭발 위기",
+                desc: "감자밭 관개를 위해 착륙선(MDV)의 하이드라진 연료를 이리듐 촉매로 분해해 수소를 태워 물을 만들던 중, 반응로 내 미연소 수소가 폭발 임계 농도에 도달했습니다!",
+                penalty: 2,
+                pos: { x: -42, z: -55 },
+                choices: [
+                    { text: "A. 막사 내 산소 발생기 출력을 최대로 높이고 점화 플러그를 연속 작동해 잔여 수소를 일시에 태운다.", correct: false, feedback: "고농도 산소와 수소가 만나 대폭발이 일어났습니다! 막사 내벽이 그을리고 중상을 입었습니다." },
+                    { text: "B. 하이드라진 유입 밸브를 즉시 잠그고, 질소 퍼지 후 소량의 산소만 단계적으로 주입해 제어 연소시킨다.", correct: true, feedback: "완벽한 화학 반응 제어입니다! 미연소 수소를 안전하게 수증기로 전환해 귀중한 농업용수를 확보했습니다." },
+                    { text: "C. 반응로 온도를 급격히 낮추기 위해 에어록 외부 밸브를 열어 영하 60도의 화성 대기를 유입시킨다.", correct: false, feedback: "화성 대기의 95%인 이산화탄소가 유입되고 기압이 붕괴되어 감자밭과 생명유지장치가 마비되었습니다!" }
+                ]
+            },
+            {
+                id: 3,
+                title: "3단계: 거주용 막사(Hab) 1번 에어록 폭발적 감압",
+                desc: "반복된 가압 피로 누적으로 막사(Hab) 1번 에어록의 합성수지 캔버스가 찢어지며 폭발적인 감압이 발생했습니다! 순식간에 공기가 우주로 빠져나가며 막사 전체가 흔들립니다.",
+                penalty: 3,
+                pos: { x: -78, z: -15 },
+                choices: [
+                    { text: "A. 우주복 헬멧을 즉각 밀봉한 뒤, 예비 캔버스 시트와 고강도 에폭시 수지 접착제로 찢어진 틈을 봉합한다.", correct: true, feedback: "훌륭합니다! 헬멧 밀봉 후 예비 캔버스와 에폭시 수지로 기압을 1기압으로 안정화하는 데 성공했습니다." },
+                    { text: "B. 기압 유지를 위해 막사 내부의 모든 예비 산소 탱크 밸브를 한꺼번에 최대로 개방한다.", correct: false, feedback: "파열된 구멍으로 고압 산소가 제트 분사처럼 뿜어져 나오며 찢어진 틈이 3배로 벌어졌습니다!" },
+                    { text: "C. 맨몸으로 달려가 두꺼운 침낭과 일반 덕트 테이프만으로 구멍을 막아본다.", correct: false, feedback: "화성의 진공에 가까운 기압(0.006기압)으로 인해 즉각적인 저산소증과 동상에 노출되었습니다." }
+                ]
+            },
+            {
+                id: 4,
+                title: "4단계: 감자 농장 한파 및 토양 박테리아 사멸 위기",
+                desc: "화성의 극심한 야간 한파(영하 85°C)로 전력 소비가 급증하면서 히터 출력이 떨어졌고, 비옥하게 배양한 화성 토양 박테리아와 감자 싹이 동사할 위기에 처했습니다.",
+                penalty: 3,
+                pos: { x: -68, z: 48 },
+                choices: [
+                    { text: "A. 착륙 당시 안전을 위해 4km 밖에 묻어둔 방사성동위원소 열전기 발전기(RTG)를 회수해 난방 열원으로 쓴다.", correct: true, feedback: "탁월한 선택입니다! 플루토늄-238의 자연 붕괴열(약 1,500W)을 방출하는 RTG 덕분에 전력 소모 없이 감자 농장을 지켜냈습니다." },
+                    { text: "B. 로버의 리튬 배터리를 모두 뜯어내 금속 단자를 직접 단락(쇼트)시켜 발생하는 저항열로 난방한다.", correct: false, feedback: "배터리 내부 전해액이 과열 폭발하며 유독 가스가 막사 내부를 가득 채웠습니다!" },
+                    { text: "C. 토양 박테리아의 대사 열을 높이기 위해 고농도 과산화수소와 표백제를 흙에 뿌린다.", correct: false, feedback: "토양 미생물이 전멸하여 화성 흙이 다시 불모의 산화철 모래로 변해버렸습니다." }
+                ]
+            },
+            {
+                id: 5,
+                title: "5단계: 패스파인더(Pathfinder) 회수 및 전압 합선",
+                desc: "지구와 교신하기 위해 1997년 착륙한 패스파인더 탐사선을 찾아냈으나, 고이득 안테나와 로버 배터리를 연결하던 중 스파크가 튀며 회로 합선이 일어났습니다!",
+                penalty: 3,
+                pos: { x: -16, z: 78 },
+                choices: [
+                    { text: "A. 신호 출력을 높이기 위해 전압 강하 회로를 생략하고 로버의 고전압 배터리를 패스파인더 기판에 직결한다.", correct: false, feedback: "과전압으로 패스파인더의 메인 프로세서 칩이 소손되며 지구 교신 수단을 영구 상실했습니다!" },
+                    { text: "B. 전원을 즉시 차단하고 저항기와 변압 레귤레이터 회로를 구성해 28V 정격 전압을 맞춘 뒤 연결한다.", correct: true, feedback: "정확한 전자공학 지식입니다! 안정적인 정격 전압 공급으로 패스파인더가 부팅되며 NASA와 교신에 성공했습니다." },
+                    { text: "C. 합선된 고압 전선을 우주복 장갑으로 꽉 쥐어 스파크를 물리적으로 억누른 채 부팅한다.", correct: false, feedback: "고열 아크 방전으로 우주복 장갑의 다층 단열재가 녹아내리며 손에 심한 화상을 입었습니다." }
+                ]
+            },
+            {
+                id: 6,
+                title: "6단계: 로버 장거리 탐사 중 태양전지판 모래 덮임",
+                desc: "아레스 4 착륙지 경로를 정찰하던 중 거대한 먼지 돌풍(Dust Devil)이 지나가며 로버와 보조 트레일러의 태양전지판 전체가 두꺼운 정전기 모래로 덮였습니다.",
+                penalty: 3,
+                pos: { x: 38, z: 85 },
+                choices: [
+                    { text: "A. 배터리 잔량이 0%가 될 때까지 히터와 라이트를 켠 채 모래가 바람에 날아가길 기다린다.", correct: false, feedback: "배터리가 완전히 방전되어 영하의 화성 평원 한가운데서 난방이 끊기고 고립되었습니다!" },
+                    { text: "B. 로버를 정지하고 접지 후 정전기 방지 브러시로 태양전지판의 모래를 닦아내 발전 효율을 복구한다.", correct: true, feedback: "현명한 대처입니다! 정전기 모래를 제거하자마자 발전량이 95% 이상 회복되어 안전하게 주행을 이어갑니다." },
+                    { text: "C. 식수 탱크의 물을 태양전지판 위에 쏟아부어 진흙과 함께 씻어낸다.", correct: false, feedback: "귀중한 식수를 낭비했을 뿐 아니라 물이 즉시 얼어붙어 태양전지판 표면을 두꺼운 얼음층으로 덮어버렸습니다." }
+                ]
+            },
+            {
+                id: 7,
+                title: "7단계: 로버 CO₂ 스크러버 포화 및 이산화탄소 급증",
+                desc: "장거리 이동의 피로가 누적된 로버의 이산화탄소 스크러버(정화기) 필터가 한계치에 도달해 실내 CO₂ 농도가 치명적 수준(4.5%)으로 치솟고 있습니다!",
+                penalty: 4,
+                pos: { x: 85, z: 54 },
+                choices: [
+                    { text: "A. 예비 수산화리튬(LiOH) 카트리지를 덕트 테이프와 비닐 호스로 정화기 흡입구에 직렬 연결해 CO₂를 흡수한다.", correct: true, feedback: "기발한 우주 엔지니어링입니다! 수산화리튬이 이산화탄소를 빠르게 화학 흡착하며 실내 공기가 정상화되었습니다." },
+                    { text: "B. 이산화탄소 농도를 낮추기 위해 로버의 창문 해치를 살짝 열어 외부 공기와 환기한다.", correct: false, feedback: "화성 대기의 95%는 이산화탄소입니다! 해치를 여는 순간 감압과 질식이 동시에 발생했습니다." },
+                    { text: "C. 산소 발생기 압력 밸브를 한계치 이상으로 강제 개방해 과압으로 CO₂를 벽면 틈으로 밀어낸다.", correct: false, feedback: "산소 발생기 펌프가 과열로 파손되며 산소 공급마저 완전히 중단되었습니다." }
+                ]
+            },
+            {
+                id: 8,
+                title: "8단계: 스키아파렐리 분화구 등반 중 배터리 열폭주 경고",
+                desc: "스키아파렐리 분화구 외벽의 가파른 모래 경사를 등반하던 중 로버 주 배터리 팩의 냉각수 펌프가 멈추며 셀 온도가 열폭주 임계치를 돌파하고 있습니다!",
+                penalty: 4,
+                pos: { x: 112, z: 10 },
+                choices: [
+                    { text: "A. 배터리 폭발을 막기 위해 냉각수 배관에 차가운 식수를 직접 주입해 급속 냉각한다.", correct: false, feedback: "리튬 배터리에 물이 닿아 격렬한 화학 반응과 스파크가 발생하며 전력 계통이 전소되었습니다!" },
+                    { text: "B. 주 배터리 부하를 즉시 보조 배터리로 분산하고, 실내 히터와 비필수 전력을 차단해 자연 방열시킨다.", correct: true, feedback: "침착한 전력 관리입니다! 부하 분산과 방열 조치로 배터리 온도가 안정 범위로 내려왔습니다." },
+                    { text: "C. 온도가 더 오르기 전에 최고 출력으로 액셀을 밟아 경사면 정상까지 단숨에 주파한다.", correct: false, feedback: "과부하 전류로 배터리 팩이 열폭주를 일으키며 로버가 화염에 휩싸였습니다!" }
+                ]
+            },
+            {
+                id: 9,
+                title: "9단계: 전방 기지 방호막 파열과 야간 강풍",
+                desc: "아레스 4 착륙지 전방 기지에서 휴식을 취하던 중, 강풍에 날린 날카로운 현무암 파편이 임시 방호막 외피를 찢어 기압 경보가 울립니다!",
+                penalty: 4,
+                pos: { x: 122, z: -42 },
+                choices: [
+                    { text: "A. 바람이 멈출 때까지 찢어진 천을 양손으로 꽉 붙잡고 몸으로 구멍을 막는다.", correct: false, feedback: "강풍에 천이 더 크게 찢어지며 극심한 저체온증과 저산소 위험에 빠졌습니다!" },
+                    { text: "B. 우주복 착용 후 내부 기압을 낮춘 상태에서 에폭시 수지 패치와 케블라 테이프로 이중 보강한다.", correct: true, feedback: "완벽한 응급 수리입니다! 기압 차이를 줄인 상태에서 패치를 부착해 강풍에도 끄떡없이 밀봉되었습니다." },
+                    { text: "C. 내부 히터를 최대로 가동해 뜨거운 공기로 구멍 주변의 합성수지를 녹여 붙인다.", correct: false, feedback: "열기로 인해 합성수지 외피가 수축하며 찢어진 틈이 두 배로 벌어졌습니다!" }
+                ]
+            },
+            {
+                id: 10,
+                title: "10단계 [최고 난이도 - 실패 시 목숨 5개 소진]: 아레스 4 상승선(MAV) 유도 교란 및 과중량 위기",
+                desc: "드디어 아레스 4호 상승선(MAV)에 도달했으나, 모래폭풍 정전기로 궤도 유도 컴퓨터가 교란되고 상승선의 연료 대비 중량이 초과되어 이륙 직전 경보가 울립니다! 잘못된 판단은 치명적입니다!",
+                penalty: 5,
+                pos: { x: 128, z: -76 },
+                choices: [
+                    { text: "A. 연료 탱크의 안전 압력 밸브를 강제로 잠그고 엔진 출력을 135%로 과부하 점화해 돌파한다.", correct: false, feedback: "연소실 압력 초과로 로켓 엔진이 폭발하며 치명적인 중상을 입었습니다! (목숨 5개 소진)" },
+                    { text: "B. 선체 외부의 불필요한 중량물(전면 기수 패널, 보조 통신장비, 외부 장갑)을 모두 떼어내 경량화하고 궤도 유도 좌표를 수동 재계산한다.", correct: true, feedback: "전설적인 생존의 완성입니다! 과감한 선체 경량화와 정확한 유도 계산으로 추력 대 중량비를 완벽히 확보했습니다!" },
+                    { text: "C. 생명유지장치와 산소 탱크를 모두 떼어내 무게를 줄인 뒤 우주복 내 잔여 공기만으로 궤도까지 상승한다.", correct: false, feedback: "궤도 진입까지 걸리는 수십 분 동안 산소가 고갈되어 의식을 잃고 말았습니다! (목숨 5개 소진)" }
+                ]
+            }
+        ];
+
+        const INITIAL_LIVES = 10;
+        const MAX_MEDKIT_SUPPLIES = 3;
+        const MAX_HINTS_ALLOWED = 3;
+        const MEDKIT_HEAL_AMOUNT = 2;
+        const COMMS_COOLDOWN_DURATION = 15;
+        const START_SOL = 19;
+        const DEFAULT_ARES4_SOL = 543;
+        const SECONDS_PER_SOL = 2.0;
+        const HAB_POS = { x: 0, z: 0 };
+        const ARES4_LANDING_POS = { x: 140, z: -96 };
+        const WORLD_SCALE_TO_KM = 1.85 / Math.hypot(ARES4_LANDING_POS.x, ARES4_LANDING_POS.z);
+
+        let gameState = {
+            started: false,
+            paused: true,
+            lives: INITIAL_LIVES,
+            maxLives: INITIAL_LIVES,
+            sol: START_SOL,
+            ares4Sol: DEFAULT_ARES4_SOL,
+            ares4ShiftApplied: false,
+            ares4Landed: false,
+            currentCheckpoint: 0,
+            lastSafePos: { x: 0, y: 0, z: 14 },
+            commsCooldownSeconds: 0,
+            medkitRequestsUsed: 0,
+            hintsUsed: 0,
+            commsCount: 0,
+            mistakeCount: 0,
+            elapsedPlaySeconds: 0,
+            medkits: [],
+            gameOver: false,
+            victory: false
+        };
+
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        const scene = new THREE.Scene();
+        const marsSkyColor = new THREE.Color(0xc2542d);
+        scene.background = marsSkyColor;
+        const marsFog = new THREE.FogExp2(0xc2542d, 0.0048);
+        scene.fog = marsFog;
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 600);
+
+        const hemiLight = new THREE.HemisphereLight(0xffb085, 0x5c2312, 0.82);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff0dd, 1.35);
+        dirLight.position.set(80, 120, 60);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 10;
+        dirLight.shadow.camera.far = 350;
+        const d = 140;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        function getTerrainHeight(x, z) {
+            const distHab = Math.hypot(x - HAB_POS.x, z - HAB_POS.z);
+            const distAres = Math.hypot(x - ARES4_LANDING_POS.x, z - ARES4_LANDING_POS.z);
+            let flatFactor = 1.0;
+            if (distHab < 22) flatFactor = Math.max(0, (distHab - 12) / 10);
+            if (distAres < 24) flatFactor = Math.min(flatFactor, Math.max(0, (distAres - 14) / 10));
+
+            return (
+                Math.sin(x * 0.03) * Math.cos(z * 0.03) * 2.1 +
+                Math.sin(x * 0.08 + z * 0.06) * 0.65 +
+                Math.cos(x * 0.015 - z * 0.02) * 2.8
+            ) * flatFactor;
+        }
+
+        const groundGeo = new THREE.PlaneGeometry(650, 650, 120, 120);
+        groundGeo.rotateX(-Math.PI / 2);
+        const posAttr = groundGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+            const vx = posAttr.getX(i);
+            const vz = posAttr.getZ(i);
+            posAttr.setY(i, getTerrainHeight(vx, vz));
+        }
+        groundGeo.computeVertexNormals();
+
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0xb54724, roughness: 0.92, metalness: 0.05 });
+        const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+        groundMesh.receiveShadow = true;
+        scene.add(groundMesh);
+
+        const dustCount = 1200;
+        const dustGeo = new THREE.BufferGeometry();
+        const dustPositions = new Float32Array(dustCount * 3);
+        for (let i = 0; i < dustCount; i++) {
+            dustPositions[i * 3] = (Math.random() - 0.5) * 260;
+            dustPositions[i * 3 + 1] = Math.random() * 25 + 0.5;
+            dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 260;
+        }
+        dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+        const dustMat = new THREE.PointsMaterial({ color: 0xffb380, size: 0.4, transparent: true, opacity: 0.65 });
+        const dustParticles = new THREE.Points(dustGeo, dustMat);
+        scene.add(dustParticles);
+
+        const obstacles = [];
+
+        function createHabAndRover() {
+            const habGroup = new THREE.Group();
+            habGroup.position.set(HAB_POS.x, getTerrainHeight(HAB_POS.x, HAB_POS.z), HAB_POS.z);
+
+            const dome = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8.2, 4.2, 24), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 }));
+            dome.position.y = 2.1; dome.castShadow = true; dome.receiveShadow = true; habGroup.add(dome);
+
+            const roof = new THREE.Mesh(new THREE.SphereGeometry(7.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.4), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 }));
+            roof.position.y = 4.0; roof.castShadow = true; habGroup.add(roof);
+
+            const stripe = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.65, 0.7, 24), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.4 }));
+            stripe.position.y = 3.2; habGroup.add(stripe);
+
+            const airlock = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 4.0), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 }));
+            airlock.position.set(0, 1.3, 8.5); airlock.castShadow = true; habGroup.add(airlock);
+
+            const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.0, 0.2), new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.4 }));
+            door.position.set(0, 1.2, 10.55); habGroup.add(door);
+
+            for (let i = 0; i < 4; i++) {
+                const panelGroup = new THREE.Group();
+                panelGroup.position.set(-14 - i * 3.2, 0, -4);
+                const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.6), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+                stand.position.y = 0.8; panelGroup.add(stand);
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 3.6), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.6, roughness: 0.2 }));
+                panel.position.y = 1.6; panel.rotation.x = 0.35; panel.castShadow = true; panelGroup.add(panel);
+                habGroup.add(panelGroup);
+            }
+
+            const roverGroup = new THREE.Group();
+            roverGroup.position.set(13.5, 0, 5.5); roverGroup.rotation.y = -0.5;
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 4.2), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 }));
+            chassis.position.y = 1.1; chassis.castShadow = true; roverGroup.add(chassis);
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.9, 1.6), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.2 }));
+            cabin.position.set(0, 1.5, 1.1); roverGroup.add(cabin);
+            const wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.45, 16).rotateZ(Math.PI / 2);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+            [[-1.4, 1.4], [1.4, 1.4], [-1.4, 0], [1.4, 0], [-1.4, -1.4], [1.4, -1.4]].forEach(([wx, wz]) => {
+                const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(wx, 0.55, wz); roverGroup.add(w);
+            });
+            habGroup.add(roverGroup);
+            obstacles.push({ x: 13.5, z: 5.5, r: 2.8 });
+            scene.add(habGroup);
+            obstacles.push({ x: HAB_POS.x, z: HAB_POS.z, r: 9.2 });
+        }
+        createHabAndRover();
+
+        const rockMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.95 });
+        const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+        for (let i = 0; i < 170; i++) {
+            const rx = (Math.random() - 0.5) * 400;
+            const rz = (Math.random() - 0.5) * 400;
+            if (Math.hypot(rx, rz) < 19) continue;
+            if (Math.hypot(rx - ARES4_LANDING_POS.x, rz - ARES4_LANDING_POS.z) < 20) continue;
+            const scale = Math.random() * 2.1 + 0.5;
+            const rock = new THREE.Mesh(rockGeo, rockMat);
+            rock.position.set(rx, getTerrainHeight(rx, rz) + scale * 0.4, rz);
+            rock.scale.set(scale * (0.8 + Math.random() * 0.6), scale * 0.7, scale * (0.8 + Math.random() * 0.6));
+            rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+            rock.castShadow = true; rock.receiveShadow = true; scene.add(rock);
+            if (scale > 1.4) obstacles.push({ x: rx, z: rz, r: scale * 0.9 });
+        }
+
+        [{ x: -30, z: -85, r: 16 }, { x: 75, z: -25, r: 18 }, { x: 15, z: 115, r: 20 }, { x: -105, z: 22, r: 15 }].forEach(c => {
+            const cy = getTerrainHeight(c.x, c.z);
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(c.r, 1.3, 8, 28).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.95 }));
+            rim.position.set(c.x, cy + 0.2, c.z); rim.receiveShadow = true; scene.add(rim);
+        });
+
+        const hazardBeacons = [];
+        HAZARDS_DATA.forEach((hz, idx) => {
+            const group = new THREE.Group();
+            group.position.set(hz.pos.x, getTerrainHeight(hz.pos.x, hz.pos.z), hz.pos.z);
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(3.2, 4.3, 32).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({ color: idx === 0 ? 0xfacc15 : 0xf97316, side: THREE.DoubleSide, transparent: true, opacity: idx === 0 ? 0.9 : 0.32 })
+            );
+            ring.position.y = 0.15; group.add(ring);
+            const beam = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.4, 2.7, 32, 16, 1, true),
+                new THREE.MeshBasicMaterial({ color: idx === 0 ? 0xfacc15 : 0xf97316, transparent: true, opacity: idx === 0 ? 0.36 : 0.1, side: THREE.DoubleSide, depthWrite: false })
+            );
+            beam.position.y = 16; group.add(beam);
+            const core = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.95, 0),
+                new THREE.MeshStandardMaterial({ color: 0xffedd5, emissive: idx === 0 ? 0xfacc15 : 0xef4444, emissiveIntensity: 0.95 })
+            );
+            core.position.y = 2.3; group.add(core);
+            scene.add(group);
+            hazardBeacons.push({ group, ring, beam, core, data: hz });
+        });
+
+        const ares4LandingGroup = new THREE.Group();
+        ares4LandingGroup.position.set(ARES4_LANDING_POS.x, getTerrainHeight(ARES4_LANDING_POS.x, ARES4_LANDING_POS.z), ARES4_LANDING_POS.z);
+        const padRing = new THREE.Mesh(new THREE.RingGeometry(5.5, 7.0, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x06b6d4, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+        padRing.position.y = 0.15; ares4LandingGroup.add(padRing);
+        const padBeam = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 4.5, 45, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }));
+        padBeam.position.y = 22.5; ares4LandingGroup.add(padBeam);
+
+        const rocketGroup = new THREE.Group();
+        rocketGroup.position.y = 120;
+        const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.2, 13, 20), new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.4, roughness: 0.3 }));
+        bodyMesh.position.y = 8.5; bodyMesh.castShadow = true; rocketGroup.add(bodyMesh);
+        const noseCone = new THREE.Mesh(new THREE.ConeGeometry(2.4, 4.5, 20), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.4 }));
+        noseCone.position.y = 17.25; rocketGroup.add(noseCone);
+        for (let i = 0; i < 4; i++) {
+            const angle = (i * Math.PI) / 2 + Math.PI / 4;
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.2, 1.2), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+            leg.position.set(Math.cos(angle) * 3.1, 2.0, Math.sin(angle) * 3.1);
+            leg.rotation.y = -angle; leg.rotation.z = 0.28; rocketGroup.add(leg);
+        }
+        ares4LandingGroup.add(rocketGroup);
+        scene.add(ares4LandingGroup);
+
+        const player = {
+            group: new THREE.Group(),
+            bodyRig: new THREE.Group(),
+            headGroup: new THREE.Group(),
+            leftLeg: null, rightLeg: null, leftArm: null, rightArm: null,
+            pos: new THREE.Vector3(0, 0, 14),
+            yaw: Math.PI, speed: 15.0, walkCycle: 0
+        };
+
+        function createAstronaut() {
+            const suitWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+            const suitOrange = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.5 });
+            const visorGold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.88, roughness: 0.16, emissive: 0xb45309, emissiveIntensity: 0.42 });
+            const visorRimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+            const darkJoint = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+
+            player.group.add(player.bodyRig);
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.55), suitWhite);
+            torso.position.y = 1.45; torso.castShadow = true; player.bodyRig.add(torso);
+            const chest = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.2), suitOrange);
+            chest.position.set(0, 1.55, 0.32); player.bodyRig.add(chest);
+            const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.45), suitWhite);
+            backpack.position.set(0, 1.52, -0.45); backpack.castShadow = true; player.bodyRig.add(backpack);
+
+            player.headGroup.position.set(0, 2.38, 0);
+            const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 24), suitWhite);
+            helmet.castShadow = true; player.headGroup.add(helmet);
+            const neckRing = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.39, 0.14, 20), visorRimMat);
+            neckRing.position.set(0, -0.37, 0); player.headGroup.add(neckRing);
+            const visor = new THREE.Mesh(new THREE.SphereGeometry(0.37, 24, 20, 0, Math.PI, 0, Math.PI), visorGold);
+            visor.position.set(0, 0.01, 0.15); visor.scale.set(1.04, 0.94, 0.85); player.headGroup.add(visor);
+            const visorFrame = new THREE.Mesh(new THREE.TorusGeometry(0.365, 0.032, 12, 28), visorRimMat);
+            visorFrame.position.set(0, 0.01, 0.16); visorFrame.scale.set(1.04, 0.94, 1); player.headGroup.add(visorFrame);
+            player.bodyRig.add(player.headGroup);
+
+            const armGeo = new THREE.CylinderGeometry(0.14, 0.12, 0.85, 12);
+            player.leftArm = new THREE.Group(); player.leftArm.position.set(0.62, 1.9, 0);
+            const lArmMesh = new THREE.Mesh(armGeo, suitWhite); lArmMesh.position.y = -0.35; lArmMesh.castShadow = true;
+            player.leftArm.add(lArmMesh); player.bodyRig.add(player.leftArm);
+
+            player.rightArm = new THREE.Group(); player.rightArm.position.set(-0.62, 1.9, 0);
+            const rArmMesh = new THREE.Mesh(armGeo, suitWhite); rArmMesh.position.y = -0.35; rArmMesh.castShadow = true;
+            player.rightArm.add(rArmMesh); player.bodyRig.add(player.rightArm);
+
+            const legGeo = new THREE.CylinderGeometry(0.18, 0.15, 0.9, 12);
+            player.leftLeg = new THREE.Group(); player.leftLeg.position.set(0.25, 0.9, 0);
+            const lLegMesh = new THREE.Mesh(legGeo, darkJoint); lLegMesh.position.y = -0.42; lLegMesh.castShadow = true;
+            player.leftLeg.add(lLegMesh); player.group.add(player.leftLeg);
+
+            player.rightLeg = new THREE.Group(); player.rightLeg.position.set(-0.25, 0.9, 0);
+            const rLegMesh = new THREE.Mesh(legGeo, darkJoint); rLegMesh.position.y = -0.42; rLegMesh.castShadow = true;
+            player.rightLeg.add(rLegMesh); player.group.add(player.rightLeg);
+
+            player.pos.y = getTerrainHeight(player.pos.x, player.pos.z);
+            player.group.position.copy(player.pos);
+            scene.add(player.group);
+        }
+        createAstronaut();
+
+        const camState = { yaw: Math.PI, pitch: 0.28, distance: 8.5, isDragging: false, lastX: 0, lastY: 0 };
+        const keys = { w: false, a: false, s: false, d: false };
+        const joystickInput = { x: 0, y: 0, active: false, touchId: null };
+
+        window.addEventListener('keydown', (e) => {
+            const k = e.key ? e.key.toLowerCase() : '';
+            const c = e.code || '';
+            if (c === 'KeyW' || k === 'w' || k === 'ㅈ' || e.key === 'ArrowUp') keys.w = true;
+            if (c === 'KeyA' || k === 'a' || k === 'ㅁ' || e.key === 'ArrowLeft') keys.a = true;
+            if (c === 'KeyS' || k === 's' || k === 'ㄴ' || e.key === 'ArrowDown') keys.s = true;
+            if (c === 'KeyD' || k === 'd' || k === 'ㅇ' || e.key === 'ArrowRight') keys.d = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const k = e.key ? e.key.toLowerCase() : '';
+            const c = e.code || '';
+            if (c === 'KeyW' || k === 'w' || k === 'ㅈ' || e.key === 'ArrowUp') keys.w = false;
+            if (c === 'KeyA' || k === 'a' || k === 'ㅁ' || e.key === 'ArrowLeft') keys.a = false;
+            if (c === 'KeyS' || k === 's' || k === 'ㄴ' || e.key === 'ArrowDown') keys.s = false;
+            if (c === 'KeyD' || k === 'd' || k === 'ㅇ' || e.key === 'ArrowRight') keys.d = false;
+        });
+
+        window.addEventListener('blur', () => { keys.w = keys.a = keys.s = keys.d = false; });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (gameState.paused || e.button !== 0) return;
+            camState.isDragging = true; camState.lastX = e.clientX; camState.lastY = e.clientY;
+        });
+        window.addEventListener('mouseup', (e) => { if (e.button === 0) camState.isDragging = false; });
+        window.addEventListener('mousemove', (e) => {
+            if (gameState.paused || !camState.isDragging) return;
+            const dx = e.clientX - camState.lastX, dy = e.clientY - camState.lastY;
+            camState.lastX = e.clientX; camState.lastY = e.clientY;
+            camState.yaw -= dx * 0.0055;
+            camState.pitch = Math.max(0.05, Math.min(1.15, camState.pitch + dy * 0.0045));
+        });
+
+        const joystickZone = document.getElementById('joystick-zone');
+        const joystickKnob = document.getElementById('joystick-knob');
+        const touchLookHint = document.getElementById('touch-look-hint');
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        let showTouchUI = isTouchDevice;
+
+        function updateTouchUIVisibility() {
+            joystickZone.classList.toggle('hidden', !showTouchUI);
+            touchLookHint.classList.toggle('hidden', !showTouchUI);
+        }
+        updateTouchUIVisibility();
+
+        document.getElementById('btn-toggle-touch').addEventListener('click', () => {
+            showTouchUI = !showTouchUI;
+            updateTouchUIVisibility();
+            showToast(showTouchUI ? "모바일 터치 패드가 활성화되었습니다." : "모바일 터치 패드를 숨겼습니다.", "info");
+        });
+
+        joystickZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            joystickInput.active = true; joystickInput.touchId = touch.identifier;
+            handleJoystickMove(touch);
+        }, { passive: false });
+        joystickZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === joystickInput.touchId) handleJoystickMove(e.changedTouches[i]);
+            }
+        }, { passive: false });
+
+        function resetJoystick() {
+            joystickInput.active = false; joystickInput.touchId = null;
+            joystickInput.x = 0; joystickInput.y = 0;
+            joystickKnob.style.transform = `translate(0px, 0px)`;
+        }
+        joystickZone.addEventListener('touchend', (e) => {
+            for (let i = 0; i < e.changedTouches.length; i++) if (e.changedTouches[i].identifier === joystickInput.touchId) resetJoystick();
+        });
+        joystickZone.addEventListener('touchcancel', resetJoystick);
+
+        function handleJoystickMove(touch) {
+            const rect = joystickZone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2, centerY = rect.top + rect.height / 2;
+            const maxRadius = rect.width / 2 - 20;
+            let dx = touch.clientX - centerX, dy = touch.clientY - centerY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxRadius) { dx = (dx / dist) * maxRadius; dy = (dy / dist) * maxRadius; }
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joystickInput.x = dx / maxRadius; joystickInput.y = dy / maxRadius;
+        }
+
+        let lookTouchId = null, lastTouchX = 0, lastTouchY = 0;
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState.paused) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier !== joystickInput.touchId && lookTouchId === null) {
+                    lookTouchId = t.identifier; lastTouchX = t.clientX; lastTouchY = t.clientY; break;
+                }
+            }
+        }, { passive: true });
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState.paused) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier === lookTouchId) {
+                    const dx = t.clientX - lastTouchX, dy = t.clientY - lastTouchY;
+                    lastTouchX = t.clientX; lastTouchY = t.clientY;
+                    camState.yaw -= dx * 0.0065;
+                    camState.pitch = Math.max(0.05, Math.min(1.15, camState.pitch + dy * 0.005));
+                }
+            }
+        }, { passive: true });
+        canvas.addEventListener('touchend', (e) => {
+            for (let i = 0; i < e.changedTouches.length; i++) if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null;
+        });
+
+        document.getElementById('btn-camera-mode').addEventListener('click', () => {
+            camState.distance = camState.distance > 6 ? 4.2 : 8.5;
+            showToast(camState.distance < 6 ? "근접 3인칭 시점으로 전환" : "광각 3인칭 시점으로 전환", "info");
+        });
+
+        function formatPlayTime(sec) {
+            const total = Math.floor(sec);
+            return `${String(Math.floor(total / 60)).padStart(2, '0')}분 ${String(total % 60).padStart(2, '0')}초`;
+        }
+
+        function showToast(msg, type = "info") {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const colors = {
+                info: "border-cyan-400/70 text-cyan-100 bg-slate-900/90",
+                warn: "border-amber-400/80 text-amber-100 bg-amber-950/90",
+                danger: "border-red-500/80 text-red-100 bg-red-950/90",
+                success: "border-emerald-400/80 text-emerald-100 bg-emerald-950/90"
+            };
+            el.className = `px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium shadow-lg backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(-8px)'; setTimeout(() => el.remove(), 300); }, 3400);
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-lives').textContent = `${gameState.lives} / ${gameState.maxLives}`;
+            document.getElementById('hud-life-bar').style.width = `${Math.max(0, (gameState.lives / gameState.maxLives) * 100)}%`;
+            const fullHearts = Math.max(0, gameState.lives);
+            document.getElementById('hud-hearts-strip').textContent = "❤️".repeat(fullHearts) + "🖤".repeat(Math.max(0, gameState.maxLives - fullHearts));
+
+            const currentSolInt = Math.floor(gameState.sol);
+            const remainSols = Math.max(0, gameState.ares4Sol - currentSolInt);
+            document.getElementById('hud-sol').textContent = `SOL ${currentSolInt}`;
+            document.getElementById('hud-ares-sol').textContent = `SOL ${gameState.ares4Sol}`;
+            const remainEl = document.getElementById('hud-remain-sol');
+            remainEl.textContent = `${remainSols}일`;
+            remainEl.className = remainSols <= 20 ? "font-orbitron font-bold text-red-400 animate-pulse" : "font-orbitron font-bold text-amber-300";
+
+            document.getElementById('hud-cp').textContent = `${gameState.currentCheckpoint} / ${HAZARDS_DATA.length}`;
+
+            const stormEl = document.getElementById('hud-storm-lvl');
+            if (gameState.currentCheckpoint < 3) { stormEl.textContent = "보통"; stormEl.className = "text-amber-300"; marsFog.density = 0.0048; }
+            else if (gameState.currentCheckpoint < 7) { stormEl.textContent = "강풍 경보"; stormEl.className = "text-orange-400"; marsFog.density = 0.0072; }
+            else { stormEl.textContent = "시야 제한 폭풍"; stormEl.className = "text-red-400 animate-pulse"; marsFog.density = 0.0102; }
+
+            let targetPos = gameState.currentCheckpoint < HAZARDS_DATA.length ? HAZARDS_DATA[gameState.currentCheckpoint].pos : ARES4_LANDING_POS;
+            document.getElementById('radar-target-dist').textContent = `${Math.max(0, Math.round(Math.hypot(player.pos.x - targetPos.x, player.pos.z - targetPos.z)))}m`;
+
+            let objText = gameState.currentCheckpoint < HAZARDS_DATA.length
+                ? `전술 레이더의 노란색 점선을 따라 ${gameState.currentCheckpoint + 1}단계 위험 구역(${HAZARDS_DATA[gameState.currentCheckpoint].title.split(': ')[1] || ''})으로 이동하세요.`
+                : "🚀 모든 위기 돌파 완료! 전술 레이더의 청록색 점선을 따라 아레스 4호에 탑승하세요!";
+            const objDesktopEl = document.getElementById('hud-objective'), objMobileEl = document.getElementById('hud-objective-mobile');
+            if (objDesktopEl) objDesktopEl.textContent = objText;
+            if (objMobileEl) objMobileEl.textContent = objText;
+
+            const commsText = document.getElementById('comms-cooldown-text');
+            const commsBanner = document.getElementById('comms-cooldown-banner');
+            const qBtns = document.querySelectorAll('.comms-q-btn');
+            const remainingMedkits = Math.max(0, MAX_MEDKIT_SUPPLIES - gameState.medkitRequestsUsed);
+            const remainingHints = Math.max(0, MAX_HINTS_ALLOWED - gameState.hintsUsed);
+
+            document.getElementById('medkit-supply-badge').textContent = `보급: ${remainingMedkits} / ${MAX_MEDKIT_SUPPLIES}회`;
+            document.getElementById('medkit-btn-count').textContent = remainingMedkits > 0 ? `(잔여 ${remainingMedkits}/${MAX_MEDKIT_SUPPLIES}회)` : `(보급 소진 0/${MAX_MEDKIT_SUPPLIES}회)`;
+            document.getElementById('hint-supply-badge').textContent = `힌트: ${remainingHints} / ${MAX_HINTS_ALLOWED}회`;
+            document.getElementById('hint-btn-count').textContent = remainingHints > 0 ? `(잔여 ${remainingHints}/${MAX_HINTS_ALLOWED}회)` : `(힌트 소진 0/${MAX_HINTS_ALLOWED}회)`;
+
+            const commsBtn = document.getElementById('btn-comms');
+            if (gameState.currentCheckpoint < 5) {
+                commsText.textContent = "통신 두절 (5단계 성공 후 복구)";
+                commsText.className = "text-[10px] sm:text-[11px] text-rose-400 font-medium";
+                commsBtn.classList.add('opacity-60', 'border-rose-500/45'); commsBtn.classList.remove('border-cyan-500/55');
+                qBtns.forEach(b => { b.disabled = true; b.classList.add('opacity-45', 'cursor-not-allowed'); });
+            } else {
+                commsBtn.classList.remove('opacity-60', 'border-rose-500/45'); commsBtn.classList.add('border-cyan-500/55');
+                if (gameState.commsCooldownSeconds <= 0) {
+                    commsText.textContent = "통신 가능 (15초 쿨타임)";
+                    commsText.className = "text-[10px] sm:text-[11px] text-emerald-400 font-medium";
+                    commsBanner.classList.add('hidden');
+                    qBtns.forEach(b => {
+                        const off = (b.id === 'btn-q-medkit' && remainingMedkits <= 0) || (b.id === 'btn-q-hint' && remainingHints <= 0);
+                        b.disabled = off; b.classList.toggle('opacity-45', off); b.classList.toggle('cursor-not-allowed', off);
+                    });
+                } else {
+                    const secs = Math.ceil(gameState.commsCooldownSeconds);
+                    commsText.textContent = `대기 중 (${secs}초 후 가능)`;
+                    commsText.className = "text-[10px] sm:text-[11px] text-amber-400 font-medium";
+                    commsBanner.classList.remove('hidden');
+                    document.getElementById('modal-comms-timer').textContent = `${secs}초`;
+                    qBtns.forEach(b => { b.disabled = true; b.classList.add('opacity-45', 'cursor-not-allowed'); });
+                }
+            }
+        }
+
+        const radarCanvas = document.getElementById('radar-canvas');
+        const rCtx = radarCanvas.getContext('2d');
+
+        function drawRadar(elapsedTime = 0) {
+            const w = radarCanvas.width, h = radarCanvas.height, cx = w / 2, cy = h / 2, maxR = w / 2 - 6, radarRange = 210;
+            rCtx.clearRect(0, 0, w, h);
+
+            const bgGrad = rCtx.createRadialGradient(cx, cy, 5, cx, cy, maxR);
+            bgGrad.addColorStop(0, 'rgba(15, 23, 42, 0.94)'); bgGrad.addColorStop(1, 'rgba(2, 6, 23, 0.98)');
+            rCtx.fillStyle = bgGrad; rCtx.beginPath(); rCtx.arc(cx, cy, maxR, 0, Math.PI * 2); rCtx.fill();
+
+            rCtx.strokeStyle = 'rgba(56, 189, 248, 0.22)'; rCtx.lineWidth = 1;
+            [0.33, 0.66, 0.98].forEach(ratio => { rCtx.beginPath(); rCtx.arc(cx, cy, maxR * ratio, 0, Math.PI * 2); rCtx.stroke(); });
+
+            rCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            rCtx.beginPath(); rCtx.moveTo(cx - maxR, cy); rCtx.lineTo(cx + maxR, cy); rCtx.moveTo(cx, cy - maxR); rCtx.lineTo(cx, cy + maxR); rCtx.stroke();
+
+            function worldToRadar(wx, wz, clampToEdge = true) {
+                const dx = wx - player.pos.x, dz = wz - player.pos.z, angle = camState.yaw;
+                const rx = dx * Math.cos(angle) - dz * Math.sin(angle);
+                const rz = dx * Math.sin(angle) + dz * Math.cos(angle);
+                const scale = maxR / radarRange;
+                let px = cx + rx * scale, py = cy + rz * scale, dist = Math.hypot(px - cx, py - cy), clamped = false;
+                if (clampToEdge && dist > maxR - 7) { px = cx + ((px - cx) / dist) * (maxR - 7); py = cy + ((py - cy) / dist) * (maxR - 7); clamped = true; }
+                return { x: px, y: py, clamped };
+            }
+
+            const habCenter = worldToRadar(HAB_POS.x, HAB_POS.z, false);
+            rCtx.save(); rCtx.beginPath(); rCtx.arc(cx, cy, maxR - 2, 0, Math.PI * 2); rCtx.clip();
+            rCtx.strokeStyle = 'rgba(251, 146, 60, 0.35)'; rCtx.setLineDash([4, 4]); rCtx.lineWidth = 1.2;
+            rCtx.beginPath(); rCtx.arc(habCenter.x, habCenter.y, (182 / radarRange) * maxR, 0, Math.PI * 2); rCtx.stroke();
+            rCtx.setLineDash([]); rCtx.restore();
+
+            rCtx.font = 'bold 10px Orbitron, sans-serif'; rCtx.textAlign = 'center'; rCtx.textBaseline = 'middle';
+            [
+                { label: 'N', wx: player.pos.x, wz: player.pos.z - 190, color: '#f87171' },
+                { label: 'E', wx: player.pos.x + 190, wz: player.pos.z, color: '#94a3b8' },
+                { label: 'S', wx: player.pos.x, wz: player.pos.z + 190, color: '#94a3b8' },
+                { label: 'W', wx: player.pos.x - 190, wz: player.pos.z, color: '#94a3b8' }
+            ].forEach(d => { const pt = worldToRadar(d.wx, d.wz, true); rCtx.fillStyle = d.color; rCtx.fillText(d.label, pt.x, pt.y); });
+
+            const fovGrad = rCtx.createRadialGradient(cx, cy, 2, cx, cy, maxR * 0.72);
+            fovGrad.addColorStop(0, 'rgba(56, 189, 248, 0.38)'); fovGrad.addColorStop(1, 'rgba(56, 189, 248, 0.02)');
+            rCtx.fillStyle = fovGrad; rCtx.beginPath(); rCtx.moveTo(cx, cy);
+            rCtx.arc(cx, cy, maxR * 0.72, -Math.PI / 2 - 0.56, -Math.PI / 2 + 0.56); rCtx.closePath(); rCtx.fill();
+
+            for (let i = 0; i < gameState.currentCheckpoint; i++) {
+                const cpPt = worldToRadar(HAZARDS_DATA[i].pos.x, HAZARDS_DATA[i].pos.z, true);
+                rCtx.fillStyle = '#10b981'; rCtx.beginPath(); rCtx.arc(cpPt.x, cpPt.y, 3.2, 0, Math.PI * 2); rCtx.fill();
+            }
+
+            const habPt = worldToRadar(HAB_POS.x, HAB_POS.z, true);
+            rCtx.fillStyle = '#f8fafc'; rCtx.fillRect(habPt.x - 4, habPt.y - 4, 8, 8);
+            rCtx.strokeStyle = '#ea580c'; rCtx.lineWidth = 1.5; rCtx.strokeRect(habPt.x - 4, habPt.y - 4, 8, 8);
+
+            const aresPt = worldToRadar(ARES4_LANDING_POS.x, ARES4_LANDING_POS.z, true);
+            rCtx.fillStyle = '#06b6d4'; rCtx.beginPath(); rCtx.arc(aresPt.x, aresPt.y, 5, 0, Math.PI * 2); rCtx.fill();
+            rCtx.strokeStyle = '#cffafe'; rCtx.lineWidth = 1.5; rCtx.stroke();
+
+            let activeTargetWorld = gameState.currentCheckpoint < HAZARDS_DATA.length ? HAZARDS_DATA[gameState.currentCheckpoint].pos : ARES4_LANDING_POS;
+            let targetColor = gameState.currentCheckpoint < HAZARDS_DATA.length ? '#facc15' : '#22d3ee';
+            const targetPt = worldToRadar(activeTargetWorld.x, activeTargetWorld.z, true);
+
+            rCtx.save(); rCtx.strokeStyle = targetColor; rCtx.lineWidth = 2.0; rCtx.setLineDash([4, 4]);
+            rCtx.beginPath(); rCtx.moveTo(cx, cy); rCtx.lineTo(targetPt.x, targetPt.y); rCtx.stroke(); rCtx.restore();
+
+            rCtx.strokeStyle = targetColor; rCtx.lineWidth = 1.6;
+            rCtx.beginPath(); rCtx.arc(targetPt.x, targetPt.y, 6 + Math.sin(elapsedTime * 6) * 2.5, 0, Math.PI * 2); rCtx.stroke();
+            rCtx.fillStyle = targetColor; rCtx.beginPath(); rCtx.arc(targetPt.x, targetPt.y, 4.5, 0, Math.PI * 2); rCtx.fill();
+
+            gameState.medkits.forEach(mk => {
+                if (!mk.collected) {
+                    const mkPt = worldToRadar(mk.x, mk.z, true);
+                    rCtx.fillStyle = '#34d399';
+                    rCtx.fillRect(mkPt.x - 4, mkPt.y - 1.5, 8, 3);
+                    rCtx.fillRect(mkPt.x - 1.5, mkPt.y - 4, 3, 8);
+                }
+            });
+
+            rCtx.fillStyle = '#fb923c'; rCtx.strokeStyle = '#ffffff'; rCtx.lineWidth = 1.4;
+            rCtx.beginPath(); rCtx.moveTo(cx, cy - 7); rCtx.lineTo(cx - 5, cy + 5); rCtx.lineTo(cx, cy + 2.5); rCtx.lineTo(cx + 5, cy + 5);
+            rCtx.closePath(); rCtx.fill(); rCtx.stroke();
+        }
+
+        function openHazardModal(index) {
+            gameState.paused = true; camState.isDragging = false; resetJoystick();
+            const hz = HAZARDS_DATA[index], isMaxDifficulty = hz.penalty >= 5;
+            document.getElementById('hazard-badge').textContent = isMaxDifficulty ? `🔥 최고 난이도 위험 발생 (체크포인트 ${index + 1} / ${HAZARDS_DATA.length})` : `⚠️ 위험 상황 발생 (체크포인트 ${index + 1} / ${HAZARDS_DATA.length})`;
+            document.getElementById('hazard-penalty').textContent = isMaxDifficulty ? `💀 실패 시 목숨 -${hz.penalty} 소진` : `실패 시 목숨 -${hz.penalty} 소진`;
+            document.getElementById('hazard-title').textContent = hz.title;
+            document.getElementById('hazard-desc').textContent = hz.desc;
+
+            const choicesContainer = document.getElementById('hazard-choices');
+            choicesContainer.innerHTML = '';
+            document.getElementById('hazard-result-box').classList.add('hidden');
+            hz.choices.forEach((choice, cIdx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left p-3 sm:p-3.5 rounded-xl bg-slate-800/90 hover:bg-orange-950/75 border border-slate-600 hover:border-orange-400 text-xs sm:text-sm text-slate-100 transition cursor-pointer";
+                btn.textContent = choice.text;
+                btn.onclick = () => handleHazardChoice(index, cIdx);
+                choicesContainer.appendChild(btn);
+            });
+            document.getElementById('modal-hazard').classList.remove('hidden');
+        }
+
+        function handleHazardChoice(hzIndex, choiceIndex) {
+            const hz = HAZARDS_DATA[hzIndex], choice = hz.choices[choiceIndex];
+            document.getElementById('hazard-choices').querySelectorAll('button').forEach((b, idx) => {
+                b.disabled = true;
+                if (idx === choiceIndex) b.classList.add(choice.correct ? 'border-emerald-400' : 'border-red-500', choice.correct ? 'bg-emerald-950/80' : 'bg-red-950/80');
+                else b.classList.add('opacity-50');
+            });
+
+            const resBox = document.getElementById('hazard-result-box');
+            const resTitle = document.getElementById('hazard-result-title');
+            const resDesc = document.getElementById('hazard-result-desc');
+            const contBtn = document.getElementById('btn-hazard-continue');
+            resBox.classList.remove('hidden', 'border-emerald-500', 'bg-emerald-950/60', 'border-red-500', 'bg-red-950/60');
+
+            if (choice.correct) {
+                resBox.classList.add('border-emerald-500', 'bg-emerald-950/60');
+                resTitle.textContent = "✅ 생존 성공! 체크포인트 달성"; resTitle.className = "font-bold text-base text-emerald-300 mb-1";
+                resDesc.textContent = choice.feedback; resDesc.className = "text-xs sm:text-sm text-emerald-100 leading-relaxed mb-3";
+                contBtn.className = "w-full py-2.5 rounded-lg font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-500 transition cursor-pointer";
+                contBtn.textContent = "다음 구역으로 이동하기";
+                contBtn.onclick = () => { document.getElementById('modal-hazard').classList.add('hidden'); completeCheckpoint(hzIndex); };
+            } else {
+                gameState.mistakeCount += 1;
+                gameState.lives = Math.max(0, gameState.lives - hz.penalty);
+                updateHUD();
+                resBox.classList.add('border-red-500', 'bg-red-950/60');
+                resTitle.textContent = `❌ 생존 실패! (목숨 -${hz.penalty} 소진)`; resTitle.className = "font-bold text-base text-red-300 mb-1";
+                resDesc.textContent = `${choice.feedback} (직전 체크포인트 위치로 복귀합니다.)`; resDesc.className = "text-xs sm:text-sm text-red-100 leading-relaxed mb-3";
+                contBtn.className = "w-full py-2.5 rounded-lg font-bold text-sm text-white bg-red-600 hover:bg-red-500 transition cursor-pointer";
+                contBtn.textContent = gameState.lives <= 0 ? "작전 실패 결과 확인" : "직전 체크포인트로 복귀";
+                contBtn.onclick = () => {
+                    document.getElementById('modal-hazard').classList.add('hidden');
+                    if (gameState.lives <= 0) triggerEndGame(false, `위험 상황(${hz.title.split(':')[0]}) 대처 실패로 목숨 10개가 모두 소진되었습니다.`);
+                    else {
+                        player.pos.set(gameState.lastSafePos.x, gameState.lastSafePos.y, gameState.lastSafePos.z);
+                        player.group.position.copy(player.pos);
+                        showToast(`목숨 ${hz.penalty}개 소진! 직전 체크포인트로 복귀했습니다.`, "danger");
+                        gameState.paused = false;
+                    }
+                };
+            }
+        }
+
+        function completeCheckpoint(hzIndex) {
+            gameState.currentCheckpoint = hzIndex + 1;
+            gameState.sol += 38;
+            const hz = HAZARDS_DATA[hzIndex];
+            gameState.lastSafePos = { x: hz.pos.x, y: getTerrainHeight(hz.pos.x, hz.pos.z), z: hz.pos.z + 7 };
+
+            const completedBeacon = hazardBeacons[hzIndex];
+            completedBeacon.ring.material.color.setHex(0x10b981); completedBeacon.ring.material.opacity = 0.45;
+            completedBeacon.beam.material.color.setHex(0x10b981); completedBeacon.beam.material.opacity = 0.12;
+            completedBeacon.core.material.emissive.setHex(0x10b981);
+
+            if (gameState.currentCheckpoint < HAZARDS_DATA.length) {
+                const nextBeacon = hazardBeacons[gameState.currentCheckpoint];
+                nextBeacon.ring.material.color.setHex(0xfacc15); nextBeacon.ring.material.opacity = 0.9;
+                nextBeacon.beam.material.color.setHex(0xfacc15); nextBeacon.beam.material.opacity = 0.36;
+                nextBeacon.core.material.emissive.setHex(0xfacc15);
+            }
+
+            if (!gameState.ares4ShiftApplied && gameState.currentCheckpoint >= 5) {
+                gameState.ares4ShiftApplied = true;
+                const shift = Math.random() < 0.5 ? 21 : -21;
+                gameState.ares4Sol = Math.max(Math.floor(gameState.sol) + 18, gameState.ares4Sol + shift);
+                if (shift > 0) {
+                    showToast(`📡 [패스파인더 복구 & NASA 긴급 공지] 지구 통신이 연결되었습니다! 발사 일정 지연으로 아레스 4 도착일이 +21 화성일 연기되었습니다! (SOL ${gameState.ares4Sol})`, "warn");
+                    appendCommsLog("NASA 긴급 속보", `패스파인더 중계 링크 복구를 환영합니다, 마크! 지구 케네디 우주센터 발사 창 재조정으로 아레스 4호의 도착 예정일이 21 화성일 늦춰진 SOL ${gameState.ares4Sol}로 변경되었습니다.`);
+                } else {
+                    showToast(`📡 [패스파인더 복구 & NASA 긴급 공지] 지구 통신이 연결되었습니다! 궤도 수정으로 아레스 4 도착일이 21 화성일 앞당겨졌습니다! (SOL ${gameState.ares4Sol}) 서두르십시오!`, "danger");
+                    appendCommsLog("NASA 긴급 속보", `패스파인더 중계 링크 복구를 환영합니다, 마크! 지구 관제팀의 궤도 단축 승인으로 아레스 4호의 도착 예정일이 21 화성일 앞당겨진 SOL ${gameState.ares4Sol}로 변경되었습니다. 기한 내 탑승을 서두르십시오!`);
+                }
+            }
+
+            if (Math.floor(gameState.sol) >= gameState.ares4Sol) {
+                updateHUD();
+                triggerEndGame(false, `현재 화성일(SOL ${Math.floor(gameState.sol)})이 아레스 4호의 최종 이륙 기한(SOL ${gameState.ares4Sol})을 초과하여 귀환 우주선이 이미 화성을 떠났습니다.`);
+                return;
+            }
+
+            if (gameState.currentCheckpoint === HAZARDS_DATA.length) {
+                gameState.ares4Landed = true;
+                showToast(`🚀 10단계 위기 모두 극복! 아레스 4호가 반경 2km 내 착륙지에 착륙합니다!`, "success");
+            } else {
+                showToast(`체크포인트 ${gameState.currentCheckpoint} / ${HAZARDS_DATA.length} 달성! (현재 SOL ${Math.floor(gameState.sol)})`, "success");
+            }
+            updateHUD();
+            gameState.paused = false;
+        }
+
+        function appendCommsLog(sender, message, isPlayer = false) {
+            const log = document.getElementById('comms-chat-log');
+            const item = document.createElement('div');
+            item.className = isPlayer
+                ? "bg-orange-950/75 p-2.5 rounded-lg border-r-4 border-orange-400 text-orange-100 ml-6"
+                : "bg-slate-800/90 p-2.5 rounded-lg border-l-4 border-cyan-400 text-slate-200 mr-4";
+            item.innerHTML = isPlayer
+                ? `<div class="text-[10px] text-orange-300 font-bold mb-0.5 text-right">[마크 와트니 (화성)]</div><div>${message}</div>`
+                : `<div class="text-[10px] text-cyan-400 font-bold mb-0.5">[${sender}]</div><div>${message}</div>`;
+            log.appendChild(item); log.scrollTop = log.scrollHeight;
+        }
+
+        function spawnMedkitNearPlayer() {
+            const angle = Math.random() * Math.PI * 2, dist = 14 + Math.random() * 10;
+            const mx = Math.max(-180, Math.min(180, player.pos.x + Math.cos(angle) * dist));
+            const mz = Math.max(-180, Math.min(180, player.pos.z + Math.sin(angle) * dist));
+            const kitGroup = new THREE.Group();
+            kitGroup.position.set(mx, getTerrainHeight(mx, mz) + 0.85, mz);
+            kitGroup.add(new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.75, 0.85), new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x10b981, emissiveIntensity: 0.6 })));
+            kitGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.9), new THREE.MeshBasicMaterial({ color: 0xef4444 })));
+            kitGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.9), new THREE.MeshBasicMaterial({ color: 0xef4444 })));
+            scene.add(kitGroup);
+            gameState.medkits.push({ x: mx, z: mz, mesh: kitGroup, collected: false });
+        }
+
+        document.getElementById('btn-comms').addEventListener('click', () => {
+            if (gameState.currentCheckpoint < 5) {
+                showToast("📡 주 안테나가 파손되어 현재 지구와 통신할 수 없습니다! 5단계(패스파인더 회수)를 먼저 성공하세요.", "warn");
+                return;
+            }
+            gameState.paused = true; camState.isDragging = false; resetJoystick(); updateHUD();
+            document.getElementById('modal-comms').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-comms').addEventListener('click', () => {
+            document.getElementById('modal-comms').classList.add('hidden');
+            gameState.paused = false;
+        });
+
+        document.querySelectorAll('.comms-q-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (gameState.currentCheckpoint < 5 || gameState.commsCooldownSeconds > 0) return;
+                const qType = btn.getAttribute('data-q');
+                if (qType === 'medkit' && gameState.medkitRequestsUsed >= MAX_MEDKIT_SUPPLIES) { showToast("응급 키트 보급 횟수(최대 3회)를 모두 소진했습니다.", "warn"); return; }
+                if (qType === 'hint' && gameState.hintsUsed >= MAX_HINTS_ALLOWED) { showToast("과학적 조언(힌트) 요청 횟수(최대 3회)를 모두 소진했습니다.", "warn"); return; }
+
+                gameState.commsCooldownSeconds = COMMS_COOLDOWN_DURATION;
+                gameState.commsCount += 1;
+
+                if (qType === 'ares4') {
+                    appendCommsLog("마크 와트니", "아레스 4의 예상 도착일은 언제인가요? 일정 변동이 있나요?", true);
+                    if (!gameState.ares4ShiftApplied) {
+                        gameState.ares4ShiftApplied = true;
+                        const shift = Math.random() < 0.5 ? 21 : -21;
+                        gameState.ares4Sol = Math.max(Math.floor(gameState.sol) + 18, gameState.ares4Sol + shift);
+                    }
+                    const distKm = (Math.hypot(player.pos.x - ARES4_LANDING_POS.x, player.pos.z - ARES4_LANDING_POS.z) * WORLD_SCALE_TO_KM).toFixed(2);
+                    const remainDays = Math.max(0, gameState.ares4Sol - Math.floor(gameState.sol));
+                    appendCommsLog("NASA JPL 궤도역학팀", `아레스 4호의 최종 도착 예정일은 SOL ${gameState.ares4Sol}(앞으로 ${remainDays} 화성일 남음)입니다. 착륙 지점은 거주용 막사(Hab) 반경 2km 이내(현재 위치에서 ${distKm}km)로 설정되어 있습니다.`);
+                } else if (qType === 'medkit') {
+                    gameState.medkitRequestsUsed += 1;
+                    appendCommsLog("마크 와트니", "이곳 근처에 응급 처치 키트(목숨 +2 회복)를 투하해 줄 수 있나요?", true);
+                    spawnMedkitNearPlayer();
+                    appendCommsLog("NASA 보급관제팀", `궤도 보급선에서 현재 위치 반경 24m 이내에 비상 의료 키트(목숨 +2 회복)를 투하했습니다! (남은 보급: ${MAX_MEDKIT_SUPPLIES - gameState.medkitRequestsUsed} / ${MAX_MEDKIT_SUPPLIES}회)`);
+                } else if (qType === 'hint') {
+                    gameState.hintsUsed += 1;
+                    const remainHint = MAX_HINTS_ALLOWED - gameState.hintsUsed;
+                    appendCommsLog("마크 와트니", "다음 위험 구역을 돌파하기 위한 과학적 조언을 부탁합니다.", true);
+                    if (gameState.currentCheckpoint < HAZARDS_DATA.length) {
+                        const hints = [
+                            "1단계 팁: 모래폭풍 속에서 야외 작업은 자살 행위입니다. 즉시 막사 에어록으로 들어가 가압 후 파편을 제거하고 봉합하십시오.",
+                            "2단계 팁: 하이드라진 반응로에서는 유입 밸브를 잠그고 질소 퍼지 후 소량의 산소만 단계적으로 주입해 제어 연소시켜야 폭발을 막습니다.",
+                            "3단계 팁: 에어록 파열 시에는 반드시 우주복 헬멧을 먼저 밀봉하고 예비 캔버스 시트와 에폭시 수지 접착제를 사용하십시오.",
+                            "4단계 팁: 야간 한파에는 착륙 당시 묻어둔 방사성동위원소 열전기 발전기(RTG)의 자연 붕괴열을 활용해 감자 농장을 보온하십시오.",
+                            "5단계 팁: 패스파인더 연결 시에는 저항기와 변압 레귤레이터 회로를 구성해 28V 정격 전압을 맞춘 뒤 연결해야 회로가 타지 않습니다.",
+                            "6단계 팁: 태양전지판이 정전기 모래에 덮였을 땐 접지 후 정전기 방지 브러시로 먼지를 닦아내야 발전 효율이 회복됩니다.",
+                            "7단계 팁: 이산화탄소 농도가 급증할 때는 예비 수산화리튬(LiOH) 카트리지를 호스로 정화기 흡입구에 직렬 연결하십시오.",
+                            "8단계 팁: 로버 배터리 열폭주 시에는 보조 배터리로 부하를 분산하고 히터 등 비필수 전력을 차단해 자연 방열시키십시오.",
+                            "9단계 팁: 방호막 파열 시 우주복 착용 후 내부 기압을 낮춘 상태에서 에폭시 수지 패치와 케블라 테이프로 이중 보강하십시오.",
+                            "10단계 [최고 난이도] 팁: MAV 이륙 중량 초과 시 전면 기수 패널과 외부 불필요 장비를 모두 떼어내 선체를 경량화하고 유도 좌표를 수동 재계산해야 합니다!"
+                        ];
+                        appendCommsLog("NASA 과학자문단", `${hints[gameState.currentCheckpoint]} (남은 힌트: ${remainHint} / ${MAX_HINTS_ALLOWED}회)`);
+                    } else {
+                        appendCommsLog("NASA 과학자문단", `10단계 위기를 모두 돌파했습니다! 전술 레이더의 청록색 표식(아레스 4 착륙지)으로 이동해 탑승하십시오! (남은 힌트: ${remainHint} / ${MAX_HINTS_ALLOWED}회)`);
+                    }
+                } else if (qType === 'distance') {
+                    appendCommsLog("마크 와트니", "현재 거주용 막사(Hab)와 아레스 4 착륙지까지의 거리를 알려주세요.", true);
+                    const habKm = (Math.hypot(player.pos.x - HAB_POS.x, player.pos.z - HAB_POS.z) * WORLD_SCALE_TO_KM).toFixed(2);
+                    const mavKm = (Math.hypot(player.pos.x - ARES4_LANDING_POS.x, player.pos.z - ARES4_LANDING_POS.z) * WORLD_SCALE_TO_KM).toFixed(2);
+                    appendCommsLog("NASA 위성측위팀", `현재 거주용 막사(Hab)로부터 ${habKm}km 떨어져 있으며, 아레스 4 착륙지(MAV)까지는 ${mavKm}km 남았습니다.`);
+                }
+                updateHUD();
+            });
+        });
+
+        function calculateSurvivalGrade() {
+            const score = gameState.lives * 10 - gameState.mistakeCount * 8 - gameState.medkitRequestsUsed * 3;
+            if (gameState.mistakeCount === 0 && gameState.lives >= 10) return { grade: "RANK S+ (완벽한 화성 식물학자)", comment: "단 한 번의 실수도 없이 고난도 화성 생존 작전을 완수한 전설적인 우주비행사입니다!" };
+            if (score >= 70) return { grade: "RANK S (위대한 생존자)", comment: "탁월한 과학적 판단력으로 아레스 4호 귀환 작전을 완수했습니다!" };
+            if (score >= 45) return { grade: "RANK A (불굴의 탐사대원)", comment: "수많은 위기를 극복하고 끝내 화성에서 살아 돌아왔습니다!" };
+            return { grade: "RANK B (기적의 귀환자)", comment: "아슬아슬한 사투 끝에 아레스 4호에 탑승해 생환에 성공했습니다!" };
+        }
+
+        function triggerEndGame(isVictory, failReason = "") {
+            if (gameState.gameOver || gameState.victory) return;
+            gameState.paused = true; camState.isDragging = false;
+            gameState.gameOver = !isVictory; gameState.victory = isVictory; resetJoystick();
+
+            const card = document.getElementById('gameover-card');
+            const badge = document.getElementById('gameover-badge');
+            const icon = document.getElementById('gameover-icon');
+            const title = document.getElementById('gameover-title');
+            const desc = document.getElementById('gameover-desc');
+            const failReasonBox = document.getElementById('failure-reason-box');
+            const failStatsBox = document.getElementById('failure-stats-box');
+            const victoryReportBox = document.getElementById('victory-report-box');
+
+            card.classList.remove('border-cyan-400', 'border-red-500');
+            failReasonBox.classList.add('hidden'); failStatsBox.classList.add('hidden'); victoryReportBox.classList.add('hidden');
+
+            if (isVictory) {
+                card.classList.add('border-cyan-400');
+                badge.textContent = "MISSION ACCOMPLISHED • ARES IV";
+                badge.className = "inline-block px-3 py-1 rounded-full text-xs font-orbitron font-bold tracking-wider mb-2 bg-cyan-950/90 border border-cyan-400 text-cyan-300";
+                icon.textContent = "🚀"; title.textContent = "생존 성공! 아레스 4 탑승 완료"; title.className = "text-2xl sm:text-3xl font-black text-cyan-300 mb-2";
+                desc.textContent = "축하합니다, 마크 와트니! 10가지 극한 생존 위기를 모두 극복하고 아레스 4호에 탑승해 지구로 귀환합니다!";
+                const gradeInfo = calculateSurvivalGrade();
+                document.getElementById('record-grade-badge').textContent = gradeInfo.grade;
+                document.getElementById('record-comment').textContent = `"${gradeInfo.comment}"`;
+                document.getElementById('rec-sol').textContent = `SOL ${Math.floor(gameState.sol)} / ${gameState.ares4Sol}`;
+                document.getElementById('rec-lives').textContent = `${gameState.lives} / ${gameState.maxLives}`;
+                document.getElementById('rec-mistakes').textContent = `${gameState.mistakeCount} 회`;
+                document.getElementById('rec-medkits').textContent = `${gameState.medkitRequestsUsed} / ${MAX_MEDKIT_SUPPLIES} 회`;
+                document.getElementById('rec-comms').textContent = `${gameState.commsCount} 회`;
+                document.getElementById('rec-playtime').textContent = formatPlayTime(gameState.elapsedPlaySeconds);
+                victoryReportBox.classList.remove('hidden');
+            } else {
+                card.classList.add('border-red-500');
+                badge.textContent = "MISSION FAILED • CRITICAL ALERT";
+                badge.className = "inline-block px-3 py-1 rounded-full text-xs font-orbitron font-bold tracking-wider mb-2 bg-red-950/90 border border-red-500 text-red-300";
+                icon.textContent = "💀"; title.textContent = "작전 실패"; title.className = "text-2xl sm:text-3xl font-black text-red-400 mb-2";
+                desc.textContent = "화성 생존 작전에 실패했습니다. 아래 원인을 확인하고 [다시 시작] 버튼을 눌러 재도전하세요.";
+                document.getElementById('failure-reason-text').textContent = failReason || "목숨이 모두 소진되어 화성 표면에서 더 이상 생존할 수 없게 되었습니다.";
+                document.getElementById('fail-stat-sol').textContent = `SOL ${Math.floor(gameState.sol)}`;
+                document.getElementById('fail-stat-cp').textContent = `${gameState.currentCheckpoint} / ${HAZARDS_DATA.length}`;
+                document.getElementById('fail-stat-time').textContent = formatPlayTime(gameState.elapsedPlaySeconds);
+                failReasonBox.classList.remove('hidden'); failStatsBox.classList.remove('hidden');
+            }
+            document.getElementById('modal-gameover').classList.remove('hidden');
+        }
+
+        function resetGame() {
+            gameState.medkits.forEach(mk => scene.remove(mk.mesh));
+            gameState = {
+                started: true, paused: false, lives: INITIAL_LIVES, maxLives: INITIAL_LIVES,
+                sol: START_SOL, ares4Sol: DEFAULT_ARES4_SOL, ares4ShiftApplied: false, ares4Landed: false,
+                currentCheckpoint: 0, lastSafePos: { x: 0, y: getTerrainHeight(0, 14), z: 14 },
+                commsCooldownSeconds: 0, medkitRequestsUsed: 0, hintsUsed: 0, commsCount: 0, mistakeCount: 0,
+                elapsedPlaySeconds: 0, medkits: [], gameOver: false, victory: false
+            };
+            player.pos.set(0, getTerrainHeight(0, 14), 14); player.group.position.copy(player.pos);
+            player.yaw = Math.PI; camState.yaw = Math.PI; camState.pitch = 0.28;
+            hazardBeacons.forEach((b, idx) => {
+                b.ring.material.color.setHex(idx === 0 ? 0xfacc15 : 0xf97316); b.ring.material.opacity = idx === 0 ? 0.9 : 0.32;
+                b.beam.material.color.setHex(idx === 0 ? 0xfacc15 : 0xf97316); b.beam.material.opacity = idx === 0 ? 0.36 : 0.1;
+                b.core.material.emissive.setHex(idx === 0 ? 0xfacc15 : 0xef4444);
+            });
+            rocketGroup.position.y = 120;
+            ['modal-start', 'modal-gameover', 'modal-hazard', 'modal-comms'].forEach(id => document.getElementById(id).classList.add('hidden'));
+            updateHUD();
+            showToast("화성 생존 탐사가 시작되었습니다! 레이더의 노란색 유도선을 따라 이동하세요.", "info");
+        }
+
+        let isHelpResumeMode = false;
+        const startGameBtn = document.getElementById('btn-start-game');
+        startGameBtn.addEventListener('click', () => {
+            if (document.activeElement) document.activeElement.blur();
+            if (isHelpResumeMode) { isHelpResumeMode = false; document.getElementById('modal-start').classList.add('hidden'); gameState.paused = false; }
+            else resetGame();
+        });
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            if (document.activeElement) document.activeElement.blur();
+            isHelpResumeMode = false; startGameBtn.textContent = "🚀 화성 표면 탐사 시작하기"; resetGame();
+        });
+        document.getElementById('btn-help').addEventListener('click', () => {
+            gameState.paused = true; camState.isDragging = false; resetJoystick();
+            if (gameState.started && !gameState.gameOver && !gameState.victory) { isHelpResumeMode = true; startGameBtn.textContent = "▶ 탐사 계속하기"; }
+            else { isHelpResumeMode = false; startGameBtn.textContent = "🚀 화성 표면 탐사 시작하기"; }
+            document.getElementById('modal-start').classList.remove('hidden');
+        });
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1), elapsed = clock.getElapsedTime();
+
+            const dustSpeed = 2.6 + gameState.currentCheckpoint * 0.35;
+            const dPos = dustParticles.geometry.attributes.position.array;
+            for (let i = 0; i < dustCount; i++) { dPos[i * 3] += dt * dustSpeed; if (dPos[i * 3] > 130) dPos[i * 3] = -130; }
+            dustParticles.geometry.attributes.position.needsUpdate = true;
+
+            hazardBeacons.forEach((b, idx) => { b.core.rotation.y += dt * 1.8; b.core.position.y = 2.3 + Math.sin(elapsed * 3 + idx) * 0.3; });
+            if (gameState.ares4Landed && rocketGroup.position.y > 0) rocketGroup.position.y = Math.max(0, rocketGroup.position.y - dt * 28);
+            gameState.medkits.forEach(mk => { if (!mk.collected) mk.mesh.rotation.y += dt * 2.0; });
+
+            if (gameState.started && !gameState.gameOver && !gameState.victory && gameState.commsCooldownSeconds > 0) {
+                gameState.commsCooldownSeconds = Math.max(0, gameState.commsCooldownSeconds - dt);
+                updateHUD();
+            }
+
+            if (gameState.started && !gameState.paused && !gameState.gameOver && !gameState.victory) {
+                gameState.elapsedPlaySeconds += dt;
+                gameState.sol += dt / SECONDS_PER_SOL;
+                if (Math.floor(gameState.sol) >= gameState.ares4Sol) {
+                    updateHUD();
+                    triggerEndGame(false, `현재 화성일(SOL ${Math.floor(gameState.sol)})이 아레스 4호의 도착 예정일(SOL ${gameState.ares4Sol})을 초과하여 우주선이 이륙했습니다!`);
+                    return;
+                }
+
+                let moveForward = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
+                let moveRight = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+                if (joystickInput.active) { moveForward -= joystickInput.y; moveRight += joystickInput.x; }
+
+                const inputLen = Math.hypot(moveForward, moveRight);
+                if (inputLen > 0.05) {
+                    const normF = inputLen > 1 ? moveForward / inputLen : moveForward;
+                    const normR = inputLen > 1 ? moveRight / inputLen : moveRight;
+                    const dirX = -Math.sin(camState.yaw) * normF + Math.cos(camState.yaw) * normR;
+                    const dirZ = -Math.cos(camState.yaw) * normF - Math.sin(camState.yaw) * normR;
+                    let nextX = Math.max(-230, Math.min(230, player.pos.x + dirX * player.speed * dt));
+                    let nextZ = Math.max(-230, Math.min(230, player.pos.z + dirZ * player.speed * dt));
+
+                    let blocked = false;
+                    for (let i = 0; i < obstacles.length; i++) {
+                        if (Math.hypot(nextX - obstacles[i].x, nextZ - obstacles[i].z) < obstacles[i].r + 0.6) { blocked = true; break; }
+                    }
+                    if (!blocked) { player.pos.x = nextX; player.pos.z = nextZ; player.pos.y = getTerrainHeight(player.pos.x, player.pos.z); }
+
+                    let diff = Math.atan2(dirX, dirZ) - player.yaw;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    player.yaw += diff * Math.min(1, dt * 16);
+
+                    player.walkCycle += dt * 12;
+                    const swing = Math.sin(player.walkCycle) * 0.62;
+                    player.leftLeg.rotation.x = swing; player.rightLeg.rotation.x = -swing;
+                    player.leftArm.rotation.x = -swing * 0.75; player.rightArm.rotation.x = swing * 0.75;
+                    player.bodyRig.position.y = Math.abs(Math.cos(player.walkCycle)) * 0.08;
+                } else {
+                    player.leftLeg.rotation.x *= 0.8; player.rightLeg.rotation.x *= 0.8;
+                    player.leftArm.rotation.x *= 0.8; player.rightArm.rotation.x *= 0.8;
+                    player.bodyRig.position.y = Math.sin(elapsed * 2.2) * 0.02;
+                }
+
+                player.group.position.copy(player.pos); player.group.rotation.y = player.yaw;
+
+                gameState.medkits.forEach(mk => {
+                    if (!mk.collected && Math.hypot(player.pos.x - mk.x, player.pos.z - mk.z) < 2.2) {
+                        mk.collected = true; scene.remove(mk.mesh);
+                        if (gameState.lives < gameState.maxLives) {
+                            const before = gameState.lives;
+                            gameState.lives = Math.min(gameState.maxLives, gameState.lives + MEDKIT_HEAL_AMOUNT);
+                            showToast(`➕ 응급 처치 키트 획득! 목숨이 +${gameState.lives - before} 회복되었습니다.`, "success");
+                        } else showToast("➕ 응급 처치 키트 확보! (현재 목숨이 최대치입니다.)", "info");
+                        updateHUD();
+                    }
+                });
+
+                if (gameState.currentCheckpoint < HAZARDS_DATA.length) {
+                    if (Math.hypot(player.pos.x - HAZARDS_DATA[gameState.currentCheckpoint].pos.x, player.pos.z - HAZARDS_DATA[gameState.currentCheckpoint].pos.z) < 4.2) {
+                        openHazardModal(gameState.currentCheckpoint);
+                    }
+                } else if (Math.hypot(player.pos.x - ARES4_LANDING_POS.x, player.pos.z - ARES4_LANDING_POS.z) < 6.5) {
+                    triggerEndGame(true);
+                }
+                updateHUD();
+            }
+
+            const targetFocus = new THREE.Vector3(player.pos.x, player.pos.y + 2.1, player.pos.z);
+            const camX = targetFocus.x + Math.sin(camState.yaw) * Math.cos(camState.pitch) * camState.distance;
+            const camZ = targetFocus.z + Math.cos(camState.yaw) * Math.cos(camState.pitch) * camState.distance;
+            const camY = Math.max(getTerrainHeight(camX, camZ) + 0.8, targetFocus.y + Math.sin(camState.pitch) * camState.distance);
+            camera.position.set(camX, camY, camZ);
+            camera.lookAt(targetFocus);
+
+            drawRadar(elapsed);
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function () { updateHUD(); animate(); };
+    </script>
+</body>
+</html>
